@@ -1,0 +1,39 @@
+id: early-data
+feature: gw-connect
+note: Bytes sent together with the request head reach the target, on both routes.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+origins:
+- {name: 'ocsp.apple.com:443'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- request: CONNECT claude.ai:443 HTTP/1.1
+  early: true
+  expect: {status: 200, via: 'proxy claude.ai:443'}
+- request: CONNECT ocsp.apple.com:443 HTTP/1.1
+  early: true
+  expect: {status: 200, via: 'origin ocsp.apple.com:443'}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, host: claude.ai, port: 443, decision: allow, route: proxy, reason: ok}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 25}
+- {event: connect, id: 2, client: 127.0.0.1, host: ocsp.apple.com, port: 443, decision: allow, route: direct, reason: ok}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 31}

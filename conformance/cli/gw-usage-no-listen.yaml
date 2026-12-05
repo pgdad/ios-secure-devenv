@@ -1,0 +1,9 @@
+id: gw-usage-no-listen
+feature: gw-connect
+args: [gw, --no-verify-signature, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect: {exit: 2}

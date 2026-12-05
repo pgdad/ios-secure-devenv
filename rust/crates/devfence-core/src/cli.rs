@@ -9,12 +9,12 @@ use std::path::Path;
 
 pub const VERSION: &str = "0.1.0";
 
-const EXIT_OK: i32 = 0;
-const EXIT_INTERNAL: i32 = 1;
-const EXIT_USAGE: i32 = 2;
+pub(crate) const EXIT_OK: i32 = 0;
+pub(crate) const EXIT_INTERNAL: i32 = 1;
+pub(crate) const EXIT_USAGE: i32 = 2;
 const EXIT_POLICY: i32 = 3;
 const EXIT_SIGNATURE: i32 = 4;
-const EXIT_IO: i32 = 5;
+pub(crate) const EXIT_IO: i32 = 5;
 
 const SCHEMA: &str = include_str!("../../../../spec/policy.schema.json");
 
@@ -23,6 +23,7 @@ const USAGE: &str = "usage:
   devfence policy render --target nono-agent|nono-test|claude|gw|vm|pf [--policy-dir <dir>] [--now <YYYY-MM-DD>]
                          [--format text|json] [--no-verify-signature] [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
+  devfence gw ... (see spec/gw.md)
   devfence version
 ";
 
@@ -33,22 +34,22 @@ pub struct Outcome {
 }
 
 #[derive(Default)]
-struct Options {
-    command: String,
-    file: String,
-    policy_dir: String,
-    now: String,
-    format: String,
-    target: String,
-    guest_home: String,
-    vm_net: String,
-    host_ip: String,
-    iface: String,
-    no_verify: bool,
-    given: BTreeSet<String>,
+pub(crate) struct Options {
+    pub(crate) command: String,
+    pub(crate) file: String,
+    pub(crate) policy_dir: String,
+    pub(crate) now: String,
+    pub(crate) format: String,
+    pub(crate) target: String,
+    pub(crate) guest_home: String,
+    pub(crate) vm_net: String,
+    pub(crate) host_ip: String,
+    pub(crate) iface: String,
+    pub(crate) no_verify: bool,
+    pub(crate) given: BTreeSet<String>,
 }
 
-fn valid_ipv4(s: &str) -> bool {
+pub(crate) fn valid_ipv4(s: &str) -> bool {
     let parts: Vec<&str> = s.split('.').collect();
     parts.len() == 4
         && parts.iter().all(|p| {
@@ -58,7 +59,7 @@ fn valid_ipv4(s: &str) -> bool {
         })
 }
 
-fn valid_cidr(s: &str) -> bool {
+pub(crate) fn valid_cidr(s: &str) -> bool {
     let Some((ip, prefix)) = s.split_once('/') else {
         return false;
     };
@@ -90,6 +91,11 @@ fn today() -> String {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
+    date_of(secs)
+}
+
+/// The UTC date of a Unix time as YYYY-MM-DD.
+pub(crate) fn date_of(secs: i64) -> String {
     let z = secs.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);
     let doe = z.rem_euclid(146_097);
@@ -242,13 +248,13 @@ fn load_doc(c: &mut Checker, schema: &Value, data: &[u8], fallback_name: &str) -
     failures.is_empty().then(|| Doc::new(&value))
 }
 
-enum Stop {
+pub(crate) enum Stop {
     Unreadable,
     Internal(String),
 }
 
 /// Runs policy.md's evaluation order. Ok(None) when errors stop it.
-fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>, Stop> {
+pub(crate) fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>, Stop> {
     let schema = parse_yaml(SCHEMA).map_err(|e| Stop::Internal(format!("embedded schema: {e}")))?;
     let data = std::fs::read(&o.file).map_err(|_| Stop::Unreadable)?;
     let Some(top) = load_doc(c, &schema, &data, "") else {
@@ -359,7 +365,7 @@ fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>, Stop> {
     Ok(Some(eff))
 }
 
-fn report(c: &mut Checker, format: &str, stderr: &mut String) -> i32 {
+pub(crate) fn report(c: &mut Checker, format: &str, stderr: &mut String) -> i32 {
     c.diags
         .sort_by(|a, b| (&a.policy, &a.pointer, a.code).cmp(&(&b.policy, &b.pointer, b.code)));
     c.diags

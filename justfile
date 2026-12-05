@@ -27,6 +27,8 @@ build-rust:
 conformance: build-go build-rust
     DEVFENCE_BIN=go/bin/devfence uv run -q --with pyyaml conformance/runner/run_cases.py
     DEVFENCE_BIN=rust/target/release/devfence uv run -q --with pyyaml conformance/runner/run_cases.py
+    DEVFENCE_BIN=go/bin/devfence uv run -q --with pyyaml conformance/runner/run_gw.py
+    DEVFENCE_BIN=rust/target/release/devfence uv run -q --with pyyaml conformance/runner/run_gw.py
 
 # Differential test: random policies must give identical results from both binaries.
 parity count="400" seed="1": build-go build-rust

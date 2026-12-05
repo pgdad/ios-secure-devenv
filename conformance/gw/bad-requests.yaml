@@ -1,0 +1,63 @@
+id: bad-requests
+feature: gw-connect
+note: Malformed heads and targets are refused with 400 before any policy decision.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- request: CONNECT claude.ai HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT claude.ai:443 HTTP/2
+  expect: {status: 400}
+- request: CONNECT [::1]:443 HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT claude.ai:0443 HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT claude.ai:0 HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT claude.ai:65536 HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT :443 HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT  claude.ai:443 HTTP/1.1
+  expect: {status: 400}
+- request: CONNECT claude.ai:443
+  expect: {status: 400}
+- raw: "\r\n\r\n"
+  expect: {status: 400}
+- request: CONNECT claude_ai.example:443 HTTP/1.1
+  expect: {status: 400}
+- request: connect claude.ai:443 HTTP/1.1
+  expect: {status: 405}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 2, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 3, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 4, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 5, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 6, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 7, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 8, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 9, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 10, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 11, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 12, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: method}

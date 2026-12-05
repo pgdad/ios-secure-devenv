@@ -1,0 +1,51 @@
+id: overlay-narrows-hosts
+feature: gw-connect
+note: 'The gateway serves the effective policy: a host the overlay left out is refused.'
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+origins:
+- {name: 'ocsp.apple.com:80'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- request: CONNECT claude.ai:443 HTTP/1.1
+  expect: {status: 200, via: 'proxy claude.ai:443'}
+- request: CONNECT github.example-bank.com:443 HTTP/1.1
+  expect: {status: 403}
+- request: CONNECT ocsp.apple.com:80 HTTP/1.1
+  expect: {status: 200, via: 'origin ocsp.apple.com:80'}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, host: claude.ai, port: 443, decision: allow, route: proxy, reason: ok}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 25}
+- {event: connect, id: 2, client: 127.0.0.1, host: github.example-bank.com, port: 443, decision: deny, route: '',
+  reason: host}
+- {event: connect, id: 3, client: 127.0.0.1, host: ocsp.apple.com, port: 80, decision: allow, route: direct, reason: ok}
+- {event: close, id: 3, bytesUp: 5, bytesDown: 30}

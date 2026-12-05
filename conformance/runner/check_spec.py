@@ -107,7 +107,7 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
     if set(expect) - {"exit", "diagnostics", "stdout"} or not isinstance(expect.get("exit"), int):
         bad(where, "expect needs exit, and may have diagnostics and stdout")
         continue
-    if expect["exit"] in (2, 5) or args[0] == "version":
+    if expect["exit"] in (2, 5, 6) or args[0] == "version":
         if "diagnostics" in expect:
             bad(where, "usage, I/O and version cases have no diagnostics")
         continue
@@ -142,6 +142,36 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
         bad(where, "a schema case may expect only DF-P001")
     if not raw and found_schema != expected_schema:
         bad(where, f"schema errors at {sorted(found_schema)}, case expects {sorted(expected_schema)}")
+
+gw_cases = 0
+for path in sorted((ROOT / "conformance/gw").glob("*.yaml")):
+    where = str(path.relative_to(ROOT))
+    case = yaml.safe_load(path.read_text())
+    gw_cases += 1
+    if set(case) - {"id", "feature", "note", "policy", "args", "files", "upstream", "origins", "listening", "steps", "log"}:
+        bad(where, "unknown keys")
+    if case.get("id") != path.stem:
+        bad(where, "id must equal the file name")
+    if case.get("feature") not in features:
+        bad(where, f"unknown feature {case.get('feature')}")
+    if case.get("policy") not in (case.get("files") or {}):
+        bad(where, "policy is not in files")
+    for name, content in (case.get("files") or {}).items():
+        if list(validator.iter_errors(content)):
+            bad(where, f"{name} fails the schema")
+    for step in case.get("steps") or []:
+        if len(set(step) & {"request", "raw", "fill"}) != 1 or "status" not in (step.get("expect") or {}):
+            bad(where, f"bad step {step}")
+    for entry in case.get("log") or []:
+        if entry.get("event") == "connect":
+            if list(entry) != ["event", "id", "client", "host", "port", "decision", "route", "reason"]:
+                bad(where, f"bad log entry {entry}")
+            reasons = {"allow": {"ok"}, "deny": {"client", "timeout", "bad-request", "method", "host", "port"},
+                       "error": {"connect-failed", "upstream-unreachable", "upstream-refused"}}
+            if entry["reason"] not in reasons.get(entry["decision"], set()):
+                bad(where, f"decision and reason do not fit: {entry}")
+        elif list(entry) != ["event", "id", "bytesUp", "bytesDown"] or entry["event"] != "close":
+            bad(where, f"bad log entry {entry}")
 
 TARGETS = {"nono-agent.json", "nono-test.json", "claude.json", "gw.json", "vm.json", "pf.conf"}
 render_count = 0
@@ -191,4 +221,4 @@ for folder in sorted(p for p in (ROOT / "conformance/render").iterdir() if p.is_
 if problems:
     print("\n".join(problems), file=sys.stderr)
     sys.exit(1)
-print(f"check-spec: ok ({len(examples)} examples, {count} cli cases, {render_count} render cases, {len(known_codes)} codes)")
+print(f"check-spec: ok ({len(examples)} examples, {count} cli cases, {render_count} render cases, {gw_cases} gw cases, {len(known_codes)} codes)")

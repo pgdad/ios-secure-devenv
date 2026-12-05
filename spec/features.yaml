@@ -13,3 +13,7 @@ features:
     spec: [render.md, policy.md, cli.md]
     rust: done
     go: done
+  - id: gw-connect
+    spec: [gw.md, cli.md]
+    rust: done
+    go: done

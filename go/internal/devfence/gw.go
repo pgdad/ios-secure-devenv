@@ -1,0 +1,435 @@
+package devfence
+
+// The gateway of spec/gw.md.
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"net"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	exitGateway    = 6
+	maxHead        = 8192
+	connectTimeout = 10 * time.Second
+)
+
+const gwUsage = `usage:
+  devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
+              [--head-timeout <seconds>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+              [--no-verify-signature] <file>
+`
+
+type gwOptions struct {
+	policy      options
+	listen      string
+	allowFrom   *net.IPNet
+	connectTo   map[string]string
+	headTimeout time.Duration
+	fixedNow    bool
+}
+
+// parsePort accepts 1 to 5 digits without a leading zero; zero itself only when allowed.
+func parsePort(s string, zeroOK bool) (int, bool) {
+	if len(s) < 1 || len(s) > 5 {
+		return 0, false
+	}
+	for _, c := range []byte(s) {
+		if c < '0' || c > '9' {
+			return 0, false
+		}
+	}
+	if s == "0" {
+		return 0, zeroOK
+	}
+	n, _ := strconv.Atoi(s)
+	return n, s[0] != '0' && n <= 65535
+}
+
+func validGatewayHost(s string) bool {
+	if len(s) < 1 || len(s) > 253 {
+		return false
+	}
+	for _, c := range []byte(s) {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '.' || c == '-') {
+			return false
+		}
+	}
+	return true
+}
+
+func parseGwArgs(args []string) (*gwOptions, error) {
+	g := &gwOptions{connectTo: map[string]string{}, headTimeout: 10 * time.Second}
+	g.policy = options{command: "gw", format: "text", given: map[string]bool{}}
+	o := &g.policy
+	var listen, allowFrom, headTimeout string
+	single := map[string]*string{
+		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format,
+		"--listen": &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
+	}
+	var positional []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--no-verify-signature":
+			o.noVerify = true
+		case a == "--connect-to" || single[a] != nil:
+			if i+1 >= len(args) {
+				return nil, fmt.Errorf("%s needs a value", a)
+			}
+			i++
+			if a == "--connect-to" {
+				from, to, ok := strings.Cut(args[i], "=")
+				host, port, ok2 := cutLast(from, ":")
+				ip, toPort, ok3 := cutLast(to, ":")
+				_, portOK := parsePort(port, false)
+				_, toPortOK := parsePort(toPort, false)
+				if !ok || !ok2 || !ok3 || !validGatewayHost(host) || host != strings.ToLower(host) || !portOK || !validIPv4(ip) || !toPortOK {
+					return nil, errors.New("--connect-to must be <host>:<port>=<ipv4>:<port>")
+				}
+				if _, dup := g.connectTo[from]; dup {
+					return nil, fmt.Errorf("--connect-to given twice for %s", from)
+				}
+				g.connectTo[from] = to
+				continue
+			}
+			if o.given[a] {
+				return nil, fmt.Errorf("%s given twice", a)
+			}
+			o.given[a] = true
+			*single[a] = args[i]
+		case strings.HasPrefix(a, "-"):
+			return nil, fmt.Errorf("unknown flag %s", a)
+		default:
+			positional = append(positional, a)
+		}
+	}
+	if len(positional) != 1 {
+		return nil, errors.New("exactly one policy file is needed")
+	}
+	o.file = positional[0]
+	if o.format != "text" && o.format != "json" {
+		return nil, errors.New("--format must be text or json")
+	}
+	if o.given["--now"] && !validDate(o.now) {
+		return nil, errors.New("--now must be a date, YYYY-MM-DD")
+	}
+	if !o.given["--listen"] {
+		return nil, errors.New("--listen is needed")
+	}
+	ip, port, hasPort := strings.Cut(listen, ":")
+	if !hasPort {
+		port = strconv.Itoa(gatewayPort)
+	}
+	if _, ok := parsePort(port, true); !ok || !validIPv4(ip) {
+		return nil, errors.New("--listen must be <ipv4>[:<port>]")
+	}
+	g.listen = ip + ":" + port
+	if o.given["--allow-from"] {
+		if !validCIDR(allowFrom) {
+			return nil, errors.New("--allow-from must be a network, <ipv4>/<bits>")
+		}
+		_, network, err := net.ParseCIDR(allowFrom)
+		if err != nil {
+			return nil, errors.New("--allow-from must be a network, <ipv4>/<bits>")
+		}
+		g.allowFrom = network
+	}
+	if o.given["--head-timeout"] {
+		n, ok := parsePort(headTimeout, false)
+		if !ok || n > 300 {
+			return nil, errors.New("--head-timeout must be 1 to 300 seconds")
+		}
+		g.headTimeout = time.Duration(n) * time.Second
+	}
+	if !o.given["--policy-dir"] {
+		o.policyDir = filepath.Dir(o.file)
+	}
+	g.fixedNow = o.given["--now"]
+	if !g.fixedNow {
+		o.now = time.Now().UTC().Format("2006-01-02")
+	}
+	return g, nil
+}
+
+func cutLast(s, sep string) (string, string, bool) {
+	i := strings.LastIndex(s, sep)
+	if i < 0 {
+		return s, "", false
+	}
+	return s[:i], s[i+len(sep):], true
+}
+
+type gateway struct {
+	opts     *gwOptions
+	via      map[string]bool
+	direct   map[string]direct
+	upstream string // host:port, or empty
+	out      io.Writer
+	mu       sync.Mutex
+}
+
+type field struct {
+	key   string
+	value any // string or int64
+}
+
+func (g *gateway) log(event string, fields ...field) {
+	var b strings.Builder
+	b.WriteString(`{"time":`)
+	quoteJSON(&b, time.Now().UTC().Format("2006-01-02T15:04:05Z"))
+	b.WriteString(`,"event":`)
+	quoteJSON(&b, event)
+	for _, f := range fields {
+		b.WriteByte(',')
+		quoteJSON(&b, f.key)
+		b.WriteByte(':')
+		switch v := f.value.(type) {
+		case string:
+			quoteJSON(&b, v)
+		case int64:
+			b.WriteString(strconv.FormatInt(v, 10))
+		}
+	}
+	b.WriteString("}\n")
+	g.mu.Lock()
+	io.WriteString(g.out, b.String())
+	g.mu.Unlock()
+}
+
+var errHeadTimeout = errors.New("head timeout")
+
+// readHead reads up to the first blank line. It returns the head and any bytes after it.
+func readHead(conn net.Conn, timeout time.Duration) (head, rest []byte, err error) {
+	conn.SetReadDeadline(time.Now().Add(timeout))
+	defer conn.SetReadDeadline(time.Time{})
+	buf := make([]byte, 0, maxHead)
+	for {
+		if i := bytes.Index(buf, []byte("\r\n\r\n")); i >= 0 {
+			return buf[:i+4], buf[i+4:], nil
+		}
+		if len(buf) == maxHead {
+			return nil, nil, errors.New("head too large")
+		}
+		n, err := conn.Read(buf[len(buf):maxHead])
+		buf = buf[:len(buf)+n]
+		if err != nil && n == 0 {
+			var ne net.Error
+			if errors.As(err, &ne) && ne.Timeout() {
+				return nil, nil, errHeadTimeout
+			}
+			return nil, nil, err
+		}
+	}
+}
+
+func firstLine(head []byte) []string {
+	line, _, _ := bytes.Cut(head, []byte("\r\n"))
+	return strings.Split(string(line), " ")
+}
+
+var statusText = map[int]string{400: "Bad Request", 403: "Forbidden", 405: "Method Not Allowed", 408: "Request Timeout", 502: "Bad Gateway"}
+
+func (g *gateway) dial(hostPort string) (net.Conn, error) {
+	address := hostPort
+	if to, ok := g.opts.connectTo[hostPort]; ok {
+		address = to
+	}
+	return net.DialTimeout("tcp", address, connectTimeout)
+}
+
+func closeWrite(c net.Conn) {
+	if t, ok := c.(*net.TCPConn); ok {
+		t.CloseWrite()
+	}
+}
+
+func (g *gateway) handle(id int64, client net.Conn) {
+	defer client.Close()
+	clientIP := client.RemoteAddr().(*net.TCPAddr).IP
+	host, port, route := "", int64(0), ""
+	finish := func(decision, reason string, status int) {
+		g.log("connect", field{"id", id}, field{"client", clientIP.String()}, field{"host", host}, field{"port", port},
+			field{"decision", decision}, field{"route", route}, field{"reason", reason})
+		if status != 0 {
+			fmt.Fprintf(client, "HTTP/1.1 %d %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", status, statusText[status])
+		}
+	}
+	if g.opts.allowFrom != nil && !g.opts.allowFrom.Contains(clientIP) {
+		finish("deny", "client", 0)
+		return
+	}
+	head, early, err := readHead(client, g.opts.headTimeout)
+	if err == errHeadTimeout {
+		finish("deny", "timeout", 408)
+		return
+	}
+	if err != nil {
+		finish("deny", "bad-request", 400)
+		return
+	}
+	parts := firstLine(head)
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || (parts[2] != "HTTP/1.1" && parts[2] != "HTTP/1.0") {
+		finish("deny", "bad-request", 400)
+		return
+	}
+	if parts[0] != "CONNECT" {
+		finish("deny", "method", 405)
+		return
+	}
+	rawHost, rawPort, ok := cutLast(parts[1], ":")
+	portNumber, portOK := parsePort(rawPort, false)
+	if !ok || !validGatewayHost(rawHost) || !portOK {
+		finish("deny", "bad-request", 400)
+		return
+	}
+	host, port = strings.ToLower(rawHost), int64(portNumber)
+	target := host + ":" + rawPort
+	if g.via[host] {
+		if port != 443 {
+			finish("deny", "port", 403)
+			return
+		}
+		route = "direct"
+		if g.upstream != "" {
+			route = "proxy"
+		}
+	} else if entry, ok := g.direct[host]; ok {
+		today := g.opts.policy.now
+		if !g.opts.fixedNow {
+			today = time.Now().UTC().Format("2006-01-02")
+		}
+		if entry.Expires < today {
+			finish("deny", "host", 403)
+			return
+		}
+		found := false
+		for _, p := range entry.Ports {
+			found = found || p == port
+		}
+		if !found {
+			finish("deny", "port", 403)
+			return
+		}
+		route = "direct"
+	} else {
+		finish("deny", "host", 403)
+		return
+	}
+	var server net.Conn
+	var late []byte
+	if route == "direct" {
+		if server, err = g.dial(target); err != nil {
+			finish("error", "connect-failed", 502)
+			return
+		}
+		defer server.Close()
+	} else {
+		if server, err = g.dial(g.upstream); err != nil {
+			finish("error", "upstream-unreachable", 502)
+			return
+		}
+		defer server.Close()
+		var answer []byte
+		_, err = fmt.Fprintf(server, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
+		if err == nil {
+			answer, late, err = readHead(server, g.opts.headTimeout)
+		}
+		if err != nil {
+			finish("error", "upstream-refused", 502)
+			return
+		}
+		if status := firstLine(answer); len(status) < 2 || len(status[1]) != 3 || status[1][0] != '2' {
+			finish("error", "upstream-refused", 502)
+			return
+		}
+	}
+	finish("allow", "ok", 0)
+	if _, err := io.WriteString(client, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+		g.log("close", field{"id", id}, field{"bytesUp", int64(0)}, field{"bytesDown", int64(0)})
+		return
+	}
+	var up, down int64
+	done := make(chan struct{})
+	go func() {
+		n, err := server.Write(early)
+		up = int64(n)
+		if err == nil {
+			copied, _ := io.Copy(server, client)
+			up += copied
+		}
+		closeWrite(server)
+		close(done)
+	}()
+	n, err := client.Write(late)
+	down = int64(n)
+	if err == nil {
+		copied, _ := io.Copy(client, server)
+		down += copied
+	}
+	closeWrite(client)
+	<-done
+	g.log("close", field{"id", id}, field{"bytesUp", up}, field{"bytesDown", down})
+}
+
+func gwMain(args []string, stdout, stderr io.Writer) int {
+	opts, err := parseGwArgs(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "devfence: %v\n%s", err, gwUsage)
+		return exitUsage
+	}
+	c := &checker{}
+	eff, err := c.evaluate(&opts.policy)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.As(err, new(*fs.PathError)) {
+			fmt.Fprintf(stderr, "devfence: cannot read %s\n", opts.policy.file)
+			return exitIO
+		}
+		fmt.Fprintf(stderr, "devfence: internal error: %v\n", err)
+		return exitInternal
+	}
+	if code := c.report(stderr, opts.policy.format); code != exitOK || eff == nil {
+		return code
+	}
+	g := &gateway{opts: opts, via: map[string]bool{}, direct: map[string]direct{}, out: stdout}
+	for _, h := range eff.Via {
+		g.via[h] = true
+	}
+	for _, d := range eff.Direct {
+		g.direct[d.Host] = d
+	}
+	if eff.HasProxy {
+		rest, isHTTP := strings.CutPrefix(eff.ProxyURL, "http://")
+		if !isHTTP || eff.AuthType != "none" {
+			fmt.Fprintf(stderr, "devfence: the identity proxy needs %s with auth type %s, which is not supported yet\n",
+				strings.SplitN(eff.ProxyURL, ":", 2)[0], eff.AuthType)
+			return exitGateway
+		}
+		if !strings.Contains(rest, ":") {
+			rest += ":80"
+		}
+		g.upstream = rest
+	}
+	listener, err := net.Listen("tcp4", opts.listen)
+	if err != nil {
+		fmt.Fprintf(stderr, "devfence: cannot listen on %s: %v\n", opts.listen, err)
+		return exitGateway
+	}
+	g.log("listening", field{"address", listener.Addr().String()}, field{"policy", eff.Name}, field{"upstream", g.upstream})
+	for id := int64(1); ; id++ {
+		conn, err := listener.Accept()
+		if err != nil {
+			fmt.Fprintf(stderr, "devfence: accept: %v\n", err)
+			return exitInternal
+		}
+		go g.handle(id, conn)
+	}
+}

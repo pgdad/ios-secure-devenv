@@ -1,0 +1,17 @@
+id: gw-invalid-policy
+feature: gw-connect
+note: The gateway does not start with an invalid policy.
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: claude.ai}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P022, policy: p, pointer: /egress/viaProxy/1/host}

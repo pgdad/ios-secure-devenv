@@ -1,0 +1,9 @@
+id: gw-usage-bad-listen
+feature: gw-connect
+args: [gw, --listen, 'localhost:3128', --no-verify-signature, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect: {exit: 2}

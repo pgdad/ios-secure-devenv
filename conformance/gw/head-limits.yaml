@@ -1,0 +1,36 @@
+id: head-limits
+feature: gw-connect
+note: A head that is too large or too slow. The harness sets --head-timeout 1.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- fill: 8192
+  expect: {status: 400}
+- raw: "CONNECT claude.ai:443 HTTP/1.1\r\n"
+  expect: {status: 408}
+- raw: ''
+  expect: {status: 408}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 2, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: timeout}
+- {event: connect, id: 3, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: timeout}

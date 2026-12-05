@@ -1,0 +1,5 @@
+id: gw-file-not-found
+feature: gw-connect
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', policies/nope.yaml]
+files: {}
+expect: {exit: 5}

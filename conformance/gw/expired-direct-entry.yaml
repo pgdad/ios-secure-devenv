@@ -1,0 +1,42 @@
+id: expired-direct-entry
+feature: gw-connect
+note: An entry that expired before --now is not served. One that expires today is.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2026-06-30'
+      - host: crl.apple.com
+        ports: [80]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2026-12-05'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+origins:
+- {name: 'ocsp.apple.com:80'}
+- {name: 'crl.apple.com:80'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- request: CONNECT ocsp.apple.com:80 HTTP/1.1
+  expect: {status: 403}
+- request: CONNECT crl.apple.com:80 HTTP/1.1
+  expect: {status: 200, via: 'origin crl.apple.com:80'}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, host: ocsp.apple.com, port: 80, decision: deny, route: '', reason: host}
+- {event: connect, id: 2, client: 127.0.0.1, host: crl.apple.com, port: 80, decision: allow, route: direct, reason: ok}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 29}

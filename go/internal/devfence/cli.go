@@ -140,6 +140,7 @@ const usage = `usage:
   devfence policy render --target nono-agent|nono-test|claude|gw|vm|pf [--policy-dir <dir>] [--now <YYYY-MM-DD>]
                          [--format text|json] [--no-verify-signature] [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
+  devfence gw ... (see spec/gw.md)
   devfence version
 `
 
@@ -299,6 +300,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 1 && args[0] == "version" {
 		fmt.Fprintf(stdout, "devfence %s\n", Version)
 		return exitOK
+	}
+	if len(args) > 0 && args[0] == "gw" {
+		return gwMain(args[1:], stdout, stderr)
 	}
 	o, err := parseArgs(args)
 	if err != nil {

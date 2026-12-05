@@ -1,0 +1,12 @@
+id: gw-unsigned-policy
+feature: gw-connect
+args: [gw, --listen, '127.0.0.1:0', --format, json, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S001, policy: p, pointer: ''}

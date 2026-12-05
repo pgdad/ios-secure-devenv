@@ -1,7 +1,7 @@
 # devfence command line contract
 
-Both implementations must behave identically for everything in this file. Only the
-commands of Phase 2 are specified so far.
+Both implementations must behave identically for everything in this file. Specified so
+far: the policy commands here and the gateway in `gw.md`.
 
 ## Commands
 
@@ -13,6 +13,7 @@ devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
                          [--no-verify-signature]
                          [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
+devfence gw              see gw.md
 devfence version
 ```
 
@@ -36,6 +37,7 @@ devfence version
 | 3 | The policy is invalid (`DF-P` codes). Also used when `DF-P` and `DF-S` errors occur together |
 | 4 | Signature missing or invalid (`DF-S` codes) |
 | 5 | A file could not be read |
+| 6 | The gateway could not start (`gw.md`) |
 
 ## Diagnostics
 

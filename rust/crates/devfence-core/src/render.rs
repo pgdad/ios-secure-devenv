@@ -4,7 +4,7 @@ use crate::policy::{bedrock_hosts, bedrock_region, parent_access, Effective};
 use crate::value::{canonical_json, object, s, sorted_unique, str_list, Value};
 
 const GATEWAY_NAME: &str = "gateway.devfence";
-const GATEWAY_PORT: i64 = 3128;
+pub(crate) const GATEWAY_PORT: i64 = 3128;
 
 fn effective_hosts(e: &Effective) -> Vec<String> {
     let mut hosts = e.via.clone();
