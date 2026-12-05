@@ -1,0 +1,19 @@
+#!/bin/zsh
+# /usr/local/bin/claude-safe (DEVELOPMENT phase only; root-owned, mode 755)
+# Subscription sign-in: run /login inside the session. Never part of the final product.
+set -eu
+
+# The working directory becomes writable for the agent, so only allow project folders.
+case "$(pwd -P)/" in
+  "$HOME/work/"* | "/Volumes/My Shared Files/"?*) ;;
+  *) echo "claude-safe: run from inside ~/work or a VM share" >&2; exit 1 ;;
+esac
+
+export CLAUDE_CONFIG_DIR="$HOME/.claude"
+# A token in the environment overrides /login, so it is used only on request.
+if [[ "${DEVFENCE_USE_TOKEN:-}" == 1 ]]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(<"$HOME/.config/devfence/claude-token")"
+  export CLAUDE_CODE_OAUTH_TOKEN
+fi
+exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/bank-claude.json \
+  --allow-cwd --audit-integrity -- /usr/local/bin/claude "$@"

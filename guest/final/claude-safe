@@ -1,0 +1,11 @@
+#!/bin/zsh
+# /usr/local/bin/claude-safe (FINAL product; root-owned, mode 755)
+# Bedrock only: credentials come from the bank LLM gateway or short-lived STS.
+set -eu
+case "$(pwd -P)/" in
+  "$HOME/work/"* | "/Volumes/My Shared Files/"?*) ;;
+  *) echo "claude-safe: run from inside ~/work or a VM share" >&2; exit 1 ;;
+esac
+export CLAUDE_CONFIG_DIR="$HOME/.claude"
+exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/bank-claude.json \
+  --allow-cwd --audit-integrity -- /usr/local/bin/claude "$@"

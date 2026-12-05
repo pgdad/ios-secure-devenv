@@ -1,0 +1,61 @@
+{
+  "extends": "default",
+  "meta": {
+    "name": "bank-dev",
+    "description": "Developer shell profile (development phase). Runs Simulator tests. Must stay a superset of bank-claude so nested sandboxes only narrow."
+  },
+  "groups": {
+    "include": [
+      "git_config"
+    ]
+  },
+  "workdir": {
+    "access": "readwrite"
+  },
+  "filesystem": {
+    "allow": [
+      "/Volumes/My Shared Files/app",
+      "$HOME/work",
+      "$HOME/.claude",
+      "$HOME/.config/herdr",
+      "$HOME/Library/Developer/Xcode/DerivedData",
+      "$HOME/Library/Developer/CoreSimulator",
+      "$HOME/Library/Developer/DVTDownloads",
+      "$HOME/Library/Caches",
+      "$HOME/Library/org.swift.swiftpm",
+      "$HOME/.swiftpm"
+    ],
+    "read": [
+      "/Volumes/My Shared Files/specs",
+      "/Applications/Xcode-27.2.0.app"
+    ],
+    "allow_file": [
+      "$HOME/.claude.json"
+    ],
+    "unix_socket_subtree": [
+      "/private/var/tmp"
+    ],
+    "deny": [
+      "/Volumes/My Shared Files/app/Config/Secrets.xcconfig",
+      "$HOME/.config/devfence",
+      "$HOME/.ssh",
+      "$HOME/.aws",
+      "$HOME/Library/Keychains"
+    ]
+  },
+  "network": {
+    "block": false,
+    "allow_domain": [
+      "api.anthropic.com",
+      "claude.ai",
+      "platform.claude.com"
+    ],
+    "upstream_proxy": "gateway.devfence:3128"
+  },
+  "unsafe_macos_seatbelt_rules": [
+    "(allow user-preference-read)"
+  ],
+  "security": {
+    "signal_mode": "allow_all"
+  }
+}

@@ -362,8 +362,8 @@ Place this at `/Library/Application Support/ClaudeCode/managed-settings.json`, o
     "CLAUDE_CODE_USE_BEDROCK": "1",
     "AWS_REGION": "us-east-1",
     "ANTHROPIC_MODEL": "<approved inference profile id or ARN>",
-    "HTTPS_PROXY": "http://192.168.64.1:3128",
-    "HTTP_PROXY": "http://192.168.64.1:3128",
+    "HTTPS_PROXY": "http://gateway.devfence:3128",
+    "HTTP_PROXY": "http://gateway.devfence:3128",
     "NO_PROXY": "localhost,127.0.0.1",
     "NODE_EXTRA_CA_CERTS": "/Library/DevFence/bank-ca.pem",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
@@ -416,58 +416,58 @@ The Rust and Go work runs as two streams from Phase 2 on, gated by `spec/feature
 
 ## Development phase
 
-While the tooling is being developed, Claude Code authenticates with a Claude subscription instead of Bedrock. Bedrock remains the requirement for the final product, so every Bedrock statement elsewhere in this document still describes the target. Where this section and the setup instructions differ, this section applies until the switch back.
+Two rules apply to this project:
+
+1. **Development may use a Claude subscription.** While the tooling is built, Claude Code in the development VM can sign in with a Claude subscription instead of Bedrock.
+2. **The final tooling must never allow subscription use.** Bedrock is the only provider the product permits, and the product enforces that itself; it is not left to convention.
+
+Where this section and the setup instructions differ, this section applies in the development phase only.
 
 ### What changes
 
 | Area | Final product | Development phase |
 | --- | --- | --- |
 | Provider | Bedrock through the proxy | Claude subscription |
-| Guest credentials | Bank LLM gateway or short-lived STS | `CLAUDE_CODE_OAUTH_TOKEN` |
-| Model egress (nono `allow_domain`, gateway allow-list) | Bedrock endpoint | `api.anthropic.com` |
+| Credentials in the guest | Bank LLM gateway or short-lived STS | Subscription sign-in with `/login`; optionally a setup token |
+| Model egress (nono `allow_domain`, gateway allow-list) | Bedrock endpoint | `api.anthropic.com`, `platform.claude.com`, `claude.ai` |
 | Managed settings | `allowedProviders: ["bedrock"]` | `allowedProviders: ["anthropic"]`, `forceLoginMethod: "claudeai"` |
-| Managed `env` | Bedrock variables | Remove `CLAUDE_CODE_USE_BEDROCK`, `AWS_REGION` and the Bedrock `ANTHROPIC_MODEL` |
+| Managed `env` | Bedrock variables | No Bedrock variables |
+| Files in this repository | `guest/final/` | `guest/dev/` |
 
 Everything else stays as designed: default-deny egress, the host gateway, nono, the Keychain denial, permission deny rules and the verification checks.
 
-### Token handling
+### Signing in
 
-`claude setup-token` creates a one-year token, which needs a Pro, Max, Ultra, Team or Enterprise plan. Claude Code does not read it in `--bare` mode, and any API key, auth token, `apiKeyHelper` or cloud-provider variable takes precedence over it ([authentication](https://code.claude.com/docs/en/authentication.md)).
+Run `claude-safe`, then `/login`. Claude Code prints a URL; open it in the host's browser and paste the code back. The sign-in needs `claude.ai` and `platform.claude.com` from the guest; the browser steps run on the host.
 
-- The token lets Claude Code in the guest run without a login stored in the Keychain, so `~/Library/Keychains` stays denied.
-- On the host it lives in `.env.dev` at the root of this repository, mode 600 and listed in `.gitignore`. Load it only where needed, with `set -a; source .env.dev; set +a`.
-- Never commit it or put it in the policy file, managed settings, a VM share or a guest image. `.gitignore` does not protect it from VM shares: do not share this repository's root folder into a VM while `.env.dev` is in it.
-- The host file does not by itself reach the guest. For the prototype, copy the token into the guest in `~dev/.config/devfence/claude-token` (mode 600) and have `claude-safe` export it before starting nono. The developer shell profile (`bank-dev`) needs read access to that file; the agent profile (`bank-claude`) must not have it.
-- The agent process can read its own environment, so a hijacked agent can read the token. The egress allow-list limits where it can be sent. Revoke it if the VM or a log may have exposed it, and when the development phase ends.
+- **Use `/login` rather than a token.** On 5 Dec 2026 an account's `setup-token` credentials worked for `claude -p` but every interactive request failed with "Credit balance is too low" (API error 400). The cause is not established; sign-in is the first thing to try instead.
+- **Where the login is stored.** The Keychain is denied to the agent, so Claude Code falls back to `~/.claude/.credentials.json` (mode 600) ([authentication](https://code.claude.com/docs/en/authentication.md)); this was confirmed on 5 Dec 2026 and nothing is written to the Keychain. The agent profile must allow `~/.claude`, so the agent can read that file (tested: it can). The egress allow-list limits where it can be sent; log out to revoke it.
+- **A token overrides `/login`.** `claude-safe` therefore exports the optional token only when `DEVFENCE_USE_TOKEN=1` is set.
+- **If a token is used:** `claude setup-token` creates a one-year token (Pro, Max, Ultra, Team or Enterprise). On the host it lives in `.env.dev` at the repository root, mode 600 and listed in `.gitignore`. Never commit it or put it in a policy file, managed settings, a VM share or a guest image, and do not share this repository's root folder into a VM while `.env.dev` exists. `guest/provision-dev.sh --with-token` copies it to `~dev/.config/devfence/claude-token`.
 
 ### Network
 
-At run time the guest should need only `api.anthropic.com`. Creating the token is a browser sign-in, done on the host, which uses `claude.ai`, `claude.com` and `platform.claude.com` among others ([network config](https://code.claude.com/docs/en/network-config.md)). Add `platform.claude.com` to the guest allow-list only if testing shows it is needed. If no identity proxy is available during development, the stand-in gateway connects to the listed hosts directly and still denies everything else.
+During development the guest allow-list is `api.anthropic.com`, `platform.claude.com` and `claude.ai` ([network config](https://code.claude.com/docs/en/network-config.md)). If no identity proxy is available, the stand-in gateway connects to the listed hosts directly and still denies everything else.
+
+### Guardrails: the final tooling never uses a subscription
+
+1. **Separate files.** `guest/final/` holds only Bedrock configuration. Development variants live in `guest/dev/` and are never installed by the image build.
+2. **A failing check.** `just check-final` (`guest/check-final.sh`) fails if anything under `guest/final/` or `gateway/final/` mentions an Anthropic or Claude host, an OAuth token, an API key, a forced login method or `/login`, if `allowedProviders` is not exactly `["bedrock"]`, or if a profile allows a host that is neither Bedrock nor a bank host. It runs in `lint-and-unit` on every pull request and before every image build.
+3. **Policy schema.** `agents.claude.provider` takes `bedrock` or `subscription`. `subscription` is valid only when `metadata.environment` is `development` and the baseline does not set `forbidSubscription: true`. The bank baseline sets it, and overlays can only narrow, so no overlay can turn it off. Rendering a `bedrock` policy always emits `allowedProviders: ["bedrock"]` and no Anthropic or Claude hosts. Conformance cases cover a `subscription` policy under the bank baseline, which must fail validation with a stable error code, in both the Rust and Go binaries.
+4. **Runtime checks.** `devfence doctor` and the image build verify the guest's managed settings allow only Bedrock, no `~/.claude/.credentials.json` or token file exists, and the gateway refuses `api.anthropic.com`, `claude.ai` and `platform.claude.com`.
+5. **Gateway.** The final gateway allow-list contains no Anthropic or Claude host, and the gateway conformance suite tests that they are denied.
+6. **Leaving development.** Log out, delete the credentials files and token, revoke the token, rebuild the guest image from `guest/final/`, and pass `just check-final`, `devfence doctor` and step 8 as written.
 
 ### Changes to the setup instructions
 
-- **Step 6:** use the development variant of managed settings described above.
-- **Step 7:** in `bank-claude`, replace the Bedrock endpoint in `allow_domain` with `api.anthropic.com`, and export the token in `claude-safe`:
-
-```bash
-#!/bin/zsh
-# /usr/local/bin/claude-safe (development phase; root-owned, mode 755)
-export CLAUDE_CODE_OAUTH_TOKEN="$(<$HOME/.config/devfence/claude-token)"
-exec nono run --profile bank-claude --audit-integrity -- claude "$@"
-```
-
-- **Step 8:** `claude-safe -p "say hello"` answers through the subscription, and `/status` shows the token login and the proxy.
+- **Step 6:** install `guest/dev/managed-settings.dev.json`.
+- **Step 7:** install `guest/dev/bank-claude.json` at `/Library/DevFence/profiles/bank-claude.json` (root-owned), and `guest/dev/claude-safe`, which starts nono with that profile and only runs from `~/work` or a VM share.
+- **Step 8:** `claude-safe -p "say hello"` and an interactive `claude-safe` session both answer through the subscription.
 
 ### To confirm in Phase 1
 
-- nono passes `CLAUDE_CODE_OAUTH_TOKEN` through to Claude Code.
-- Commands the agent runs do not see the token (check whether `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB` covers it).
-- `nono run --profile bank-claude -- cat ~/.config/devfence/claude-token` is denied.
-- `api.anthropic.com` alone is enough at run time.
-
-### Keeping the Bedrock path alive
-
-`devfence` should treat the provider as a policy setting (proposed: `agents.claude.provider: subscription | bedrock`), with render conformance cases for both, so the final product is a configuration change. The bank baseline allows only `bedrock`. Before leaving the development phase: switch the policy to `bedrock`, remove the Anthropic hosts, revoke the token, rebuild the guest image and pass step 8 as written.
+- `/login` credentials survive a VM restart. (`/login` inside nono, interactive sessions and `claude -p` all work as of 5 Dec 2026.)
+- Commands the agent runs cannot read the login: the file is readable to the agent (see above), so decide whether that is acceptable for development, and make sure the final product has no such file.
 
 ### Development host status (4 Dec 2026)
 
@@ -496,11 +496,11 @@ tart set ios-dev --cpu 6 --memory 16384 --disk-size 150
 
 Cloned Tart images ship with user `admin` and password `admin`; change the password and create a separate non-admin user `dev` on first boot.
 
-**3. Start a stand-in gateway on the host.** Until `devfence gw` exists, any forward proxy that can chain to an upstream and filter by host will do, for example tinyproxy. It must listen only on the VM network's host address (often `192.168.64.1`; confirm with `ifconfig bridge100` once the VM is running).
+**3. Start a stand-in gateway on the host.** Until `devfence gw` exists, any forward proxy that can chain to an upstream and filter by host will do, for example tinyproxy. It must listen only on the VM network's host address. With Softnet that address changes at every start (see step 4), so read it from `bridge100` after the VM is up (`gateway/run-dev.sh` does this and renders the config below); confirm it with `ifconfig bridge100` once the VM is running).
 
 ```text
 # /opt/homebrew/etc/tinyproxy/tinyproxy.conf (stand-in only)
-Listen 192.168.64.1
+Listen <bridge100 address>   # changes at every start; rendered by gateway/run-dev.sh
 Port 3128
 Upstream http idproxy.example-bank.com:8080
 FilterDefaultDeny Yes
@@ -515,19 +515,29 @@ The stand-in cannot add Kerberos to the upstream hop, so use a proxy account or 
 ```bash
 tart run ios-dev \
   --net-softnet-block=0.0.0.0/0 \
-  --net-softnet-allow=192.168.64.1/32 \
+  '--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22' \
   --dir=app:$HOME/dev/payments-ios \
-  --dir=specs:$HOME/dev/api-specs:ro
+  --dir=specs:${HOME}/dev/api-specs:ro
 ```
 
-Shares appear in the guest under `/Volumes/My Shared Files/<name>`; `specs` is read-only at the VM boundary. Longest prefix wins in Softnet, so the /32 allow beats the 0.0.0.0/0 block; step 8 confirms it.
+Shares appear in the guest under `/Volumes/My Shared Files/<name>`; `specs` is read-only at the VM boundary. Write `${HOME}`, not `$HOME`, before a `:ro` suffix in zsh, or `:r` is read as a modifier and the path is wrong.
+
+**Softnet picks its own network.** With Softnet the VM does not get `192.168.64.0/24`. Softnet creates a private `/29` network that avoids the host's existing subnets, and it chooses a different one at every start (seen on 5 Dec 2026: `192.168.86.32/29`, `192.168.82.208/29`, `172.31.44.56/29`, `192.168.96.96/29`). A fixed address such as `192.168.64.1/32` therefore matches nothing. Use the target `@host`, which Softnet resolves to the VM network's gateway, that is this Mac. The two rules above let the VM open TCP connections to the host on port 3128 only (the gateway) and let the host open TCP connections to the VM on port 22 only (SSH). Everything else is blocked, including DNS, ping and the local network. Anything that needs the gateway's address must follow it:
+
+- On the host, the gateway reads the bridge address after the VM starts (`gateway/run-dev.sh`), and the stand-in's `Listen` and `Allow` lines are rendered from it.
+- In the guest, a root LaunchDaemon keeps the name `gateway.devfence` pointing at the default gateway, and nono's `upstream_proxy` uses `gateway.devfence:3128`.
+- The pf anchor in step 5 must be generated the same way, not hard-coded.
+
+SSH key login may fail while the guest is still starting; wait for the login screen or desktop and retry.
 
 **5. Add the host pf anchor as a second wall.** pf is not an Apple-supported API, so treat it as defence in depth only.
 
 ```text
 # /etc/pf.anchors/devfence
-vm_net = "192.168.64.0/24"
-pass in quick on bridge100 proto tcp from $vm_net to 192.168.64.1 port 3128
+# generate at VM start from bridge100; the subnet changes every time (see step 4)
+vm_net = "<bridge100 subnet>"
+host_ip = "<bridge100 address>"
+pass in quick on bridge100 proto tcp from $vm_net to $host_ip port 3128
 block drop in quick on bridge100 from $vm_net to any
 ```
 
@@ -541,8 +551,8 @@ sudo security add-trusted-cert -d -r trustRoot \
   -k /Library/Keychains/System.keychain /Volumes/My\ Shared\ Files/specs/bank-ca.pem
 sudo mkdir -p /Library/DevFence && sudo cp bank-ca.pem /Library/DevFence/
 # point macOS and Xcode at the gateway
-sudo networksetup -setsecurewebproxy Ethernet 192.168.64.1 3128
-sudo networksetup -setwebproxy Ethernet 192.168.64.1 3128
+sudo networksetup -setsecurewebproxy Ethernet gateway.devfence 3128
+sudo networksetup -setwebproxy Ethernet gateway.devfence 3128
 # tools from internal mirrors, pinned
 brew install nono herdr
 curl -fsSL https://claude.ai/install.sh | bash -s <approved-version>   # or the internal mirror
@@ -570,7 +580,7 @@ Use the managed settings from the Bedrock section, with `sandbox.enabled` set to
   "network": {
     "block": false,
     "allow_domain": ["bedrock-runtime.us-east-1.amazonaws.com", "github.example-bank.com", "artifactory.example-bank.com"],
-    "upstream_proxy": "192.168.64.1:3128"
+    "upstream_proxy": "gateway.devfence:3128"
   }
 }
 ```
@@ -602,8 +612,18 @@ nono run --profile bank-claude -- cat "/Volumes/My Shared Files/app/Config/Secre
 nono run --profile bank-claude -- touch "/Volumes/My Shared Files/specs/x"                     # denied
 nono why --profile bank-claude --path ~/Library/Keychains           # explains the denial (check syntax)
 claude-safe -p "say hello"                                       # answers via Bedrock; /status shows Bedrock and the proxy
-xcodebuild -scheme <App> -destination 'platform=iOS Simulator,name=iPhone 16' test   # passes
+xcodebuild -scheme <App> -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS=-disable-sandbox build   # inside claude-safe's profile: passes
+devfence-test <App>                                              # Simulator tests under the wider bank-dev profile: passes and exits
 ```
+
+### Findings from the Phase 1 sandbox runs (5 Dec 2026)
+
+- **Split of work.** The agent profile (`bank-claude`) builds and runs fast checks. Simulator tests need CoreSimulator write access, a connect grant on `/private/var/tmp` (launchd sockets) and `signal_mode: allow_all`, so they run under a wider `bank-dev` profile through `devfence-test`, never inside the agent's sandbox. The agent profile stays a subset of `bank-dev` (checked with `jq`). Running the Simulator tests from the agent profile fails fast (exit 65) instead of hanging.
+- **Macros.** Swift's macro plugin sandbox cannot nest inside nono; pass `OTHER_SWIFT_FLAGS=-disable-sandbox`. The outer nono sandbox still applies.
+- **The `xcodebuild` hang** after passing tests was nono's default signal isolation: `xcodebuild` could not signal the test app. `security.signal_mode: allow_all` in `bank-dev` fixes it. The agent profile does not get it.
+- **nono cannot nest.** Every supervised run writes to nono's protected state directory, and an outer nono sandbox cannot grant that, so a wrapped login shell that runs `claude-safe` inside it fails. The two entry points are siblings instead: `claude-safe` (agent) and `devfence-test` (developer).
+- **DNS pin.** nono resolves a name locally before it forwards to its upstream proxy. DNS is blocked in the VM, so each request stalled 20 s or more. The guest's hosts daemon pins the allowed API names to the gateway address; traffic still goes through the proxy by hostname.
+- **Still blocked:** the gateway sees only CONNECT requests, so it logs host names and ports, not paths.
 
 On the host, confirm the gateway log shows each allowed and denied connection, then install the built app on a phone with `xcrun devicectl device install app --device <udid> <path>.app`.
 
