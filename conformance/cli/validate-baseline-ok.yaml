@@ -1,0 +1,6 @@
+id: validate-baseline-ok
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/dev-baseline.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+expect: { exit: 0, diagnostics: [] }

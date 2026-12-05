@@ -1,0 +1,16 @@
+id: overlay-direct-not-allowed
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development, extends: [dev-baseline] }
+    egress:
+      direct:
+        - { host: ocsp.apple.com, ports: [80], reason: Certificate revocation checks, approvedBy: SEC-1, expires: "2027-01-01" }
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P021, pointer: "/egress/direct/0" }

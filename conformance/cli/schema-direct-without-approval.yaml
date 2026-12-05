@@ -1,0 +1,15 @@
+id: schema-direct-without-approval
+feature: policy-validate-schema
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development }
+    egress:
+      direct: [ { host: ocsp.apple.com, ports: [443] } ]
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P001, pointer: "/egress/direct/0" }

@@ -1,0 +1,15 @@
+id: schema-wildcard-host
+feature: policy-validate-schema
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development }
+    egress:
+      viaProxy: [ { host: "*.example-bank.com" } ]
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P001, pointer: "/egress/viaProxy/0/host" }

@@ -1,0 +1,16 @@
+id: rw-rule-in-ro-share
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development }
+    filesystem:
+      shares: [ { name: specs, hostPath: ~/dev/specs, mode: ro } ]
+      rules: [ { path: /Volumes/My Shared Files/specs/generated, kind: dir, access: rw } ]
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P031, pointer: "/filesystem/rules/0/access" }

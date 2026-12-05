@@ -1,0 +1,22 @@
+id: overlay-switches-to-subscription
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/strict-dev.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: strict-dev, environment: development }
+    constraints: { forbidSubscription: true }
+    agents:
+      claude: { provider: bedrock, model: us.anthropic.example-inference-profile }
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development, extends: [strict-dev] }
+    agents:
+      claude: { provider: subscription }
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P040, pointer: "/agents/claude/provider" }
+    - { severity: error, code: DF-P043, pointer: "/agents/claude/provider" }

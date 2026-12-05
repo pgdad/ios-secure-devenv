@@ -1,0 +1,16 @@
+id: validate-overlay-ok
+feature: policy-validate-semantics
+note: Production policies need a signature; signature cases come with Phase 3. This case uses a development copy.
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/team.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+  policies/team.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: team, environment: development, extends: [dev-baseline] }
+    egress:
+      viaProxy: [ { host: api.anthropic.com } ]
+    filesystem:
+      rules:
+        - { path: /Volumes/My Shared Files/app, kind: dir, access: ro }
+expect: { exit: 0, diagnostics: [] }

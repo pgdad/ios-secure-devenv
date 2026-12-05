@@ -11,3 +11,7 @@ up:
 
 pf-status:
     sudo zsh gateway/pf-anchor.sh status
+
+# Spec and conformance cases agree with the schema (needs uv).
+check-spec:
+    uv run -q --with jsonschema --with pyyaml conformance/runner/check_spec.py

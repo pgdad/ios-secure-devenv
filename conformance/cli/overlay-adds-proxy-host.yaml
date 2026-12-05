@@ -1,0 +1,15 @@
+id: overlay-adds-proxy-host
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/dev-baseline.yaml: { $example: dev-baseline.yaml }
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development, extends: [dev-baseline] }
+    egress:
+      viaProxy: [ { host: api.anthropic.com }, { host: pastebin.com } ]
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P020, pointer: "/egress/viaProxy/1/host" }

@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/pgdad/ios-secure-devenv/spec/policy.schema.json",
+  "title": "devfence policy",
+  "description": "One policy per workspace. Patterns use only the regular expression subset shared by RE2 (Go) and the Rust regex crate: no lookaround, no backreferences. Rules a schema cannot express are in spec/policy.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "kind", "metadata"],
+  "properties": {
+    "apiVersion": { "const": "devfence/v1" },
+    "kind": { "const": "Policy" },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "environment"],
+      "properties": {
+        "name": { "$ref": "#/$defs/name" },
+        "environment": { "enum": ["production", "development"] },
+        "extends": {
+          "description": "Name of the baseline this policy narrows. At most one; a baseline has none.",
+          "type": "array",
+          "items": { "$ref": "#/$defs/name" },
+          "maxItems": 1
+        }
+      }
+    },
+    "constraints": {
+      "description": "Baseline only. Limits that overlays cannot change.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "allowDirectEgressOverlays": { "type": "boolean", "default": false },
+        "forbidSubscription": { "type": "boolean", "default": false }
+      }
+    },
+    "identityProxy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["url", "auth"],
+      "properties": {
+        "url": { "type": "string", "pattern": "^https?://[a-z0-9.-]+(:[0-9]{1,5})?$", "maxLength": 300 },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": { "type": { "enum": ["kerberos", "mtls", "basic-from-keychain", "none"] } }
+        },
+        "caBundle": { "$ref": "#/$defs/path" }
+      }
+    },
+    "egress": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "viaProxy": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["host"],
+            "properties": { "host": { "$ref": "#/$defs/host" } }
+          }
+        },
+        "direct": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["host", "ports", "reason", "approvedBy", "expires"],
+            "properties": {
+              "host": { "$ref": "#/$defs/host" },
+              "ports": {
+                "type": "array", "minItems": 1, "uniqueItems": true,
+                "items": { "type": "integer", "minimum": 1, "maximum": 65535 }
+              },
+              "reason": { "type": "string", "minLength": 10, "maxLength": 300 },
+              "approvedBy": { "type": "string", "pattern": "^[A-Z][A-Z0-9]*-[0-9]+$" },
+              "expires": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+            }
+          }
+        }
+      }
+    },
+    "filesystem": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "shares": {
+          "type": "array",
+          "maxItems": 8,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "mode"],
+            "properties": {
+              "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,30}$" },
+              "hostPath": { "$ref": "#/$defs/path" },
+              "mode": { "enum": ["ro", "rw"] }
+            }
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "kind", "access"],
+            "properties": {
+              "path": { "$ref": "#/$defs/path" },
+              "kind": { "enum": ["dir", "file"] },
+              "access": { "enum": ["none", "ro", "rw"] },
+              "scope": {
+                "description": "Which sandbox profile gets the rule: the agent, the test runner, or both.",
+                "enum": ["all", "agent", "test"],
+                "default": "all"
+              }
+            }
+          }
+        }
+      }
+    },
+    "agents": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "claude": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["provider"],
+          "properties": {
+            "provider": { "enum": ["bedrock", "subscription"] },
+            "model": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "denyTools": {
+              "type": "array", "uniqueItems": true,
+              "items": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\([^()]*\\))?$" }
+            }
+          }
+        },
+        "herdr": {
+          "description": "herdr runs outside the sandbox. Its Claude hook is never installed; see the plan, step 7.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": { "enabled": { "type": "boolean", "default": false } }
+        }
+      }
+    },
+    "testRunner": {
+      "description": "The wider sandbox profile used by `devfence run --profile test`.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "simulator": {
+          "description": "Grants what iOS Simulator test runs need: CoreSimulator data, launchd sockets, signals.",
+          "type": "boolean", "default": false
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "otlpEndpoint": { "type": "string", "pattern": "^https://[a-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._/-]*)?$", "maxLength": 300 }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "host": {
+      "description": "Exact lower-case DNS name. No wildcards, no IP addresses.",
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+    },
+    "path": {
+      "description": "Absolute, or relative to the home folder with ~/ . No .. segments, no trailing slash.",
+      "type": "string",
+      "maxLength": 1024,
+      "pattern": "^(/|~/)[^\\x00-\\x1f]*[^/\\x00-\\x1f]$",
+      "not": { "pattern": "(^|/)\\.\\.(/|$)|//" }
+    }
+  }
+}

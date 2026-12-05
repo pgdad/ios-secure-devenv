@@ -1,0 +1,15 @@
+# Feature ids and their status per language: pending | done.
+# CI fails if a feature is done in one language and not the other on the default branch.
+features:
+  - id: policy-validate-schema
+    spec: [policy.schema.json, cli.md]
+    rust: pending
+    go: pending
+  - id: policy-validate-semantics
+    spec: [policy.md, cli.md]
+    rust: pending
+    go: pending
+  - id: policy-render
+    spec: [cli.md]          # render.md is not written yet
+    rust: pending
+    go: pending

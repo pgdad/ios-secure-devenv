@@ -1,0 +1,26 @@
+# Team overlay: narrows the bank baseline and supplies the host folders.
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: payments-ios-team
+  environment: production
+  extends: [bank-baseline]
+egress:
+  viaProxy:
+    - host: bedrock-runtime.us-east-1.amazonaws.com
+    - host: github.example-bank.com
+filesystem:
+  shares:
+    - { name: app, hostPath: ~/dev/payments-ios, mode: rw }
+    - { name: specs, hostPath: ~/dev/api-specs, mode: ro }
+  rules:
+    - { path: /Volumes/My Shared Files/app, kind: dir, access: rw }
+    - { path: /Volumes/My Shared Files/specs, kind: dir, access: ro }
+    - { path: /Volumes/My Shared Files/app/Config/Secrets.xcconfig, kind: file, access: none }
+    - { path: /Volumes/My Shared Files/app/Config/Signing.xcconfig, kind: file, access: ro }
+    - { path: ~/Library/Developer/Xcode/DerivedData, kind: dir, access: rw }
+agents:
+  claude:
+    provider: bedrock
+    model: us.anthropic.example-inference-profile
+    denyTools: [WebFetch, WebSearch, "Bash(curl:*)"]

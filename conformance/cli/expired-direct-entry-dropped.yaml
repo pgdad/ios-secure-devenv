@@ -1,0 +1,15 @@
+id: expired-direct-entry-dropped
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, "2026-12-05", policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: { name: p, environment: development }
+    egress:
+      direct:
+        - { host: ocsp.apple.com, ports: [80], reason: Certificate revocation checks, approvedBy: SEC-1, expires: "2026-06-30" }
+expect:
+  exit: 0
+  diagnostics:
+    - { severity: warning, code: DF-W001, pointer: "/egress/direct/0" }
