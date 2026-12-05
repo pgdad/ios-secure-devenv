@@ -4,3 +4,10 @@ check-final:
 
 check-profiles:
     zsh guest/check-profiles.sh
+
+# Start the VM, the pf anchor and the gateway (development phase).
+up:
+    zsh dev-up.sh
+
+pf-status:
+    sudo zsh gateway/pf-anchor.sh status
