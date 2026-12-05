@@ -8,18 +8,22 @@ commands of Phase 2 are specified so far.
 ```text
 devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
                          [--no-verify-signature] <file>
-devfence policy render   --target nono-agent|nono-test|claude|pf|vm
-                         [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--no-verify-signature] <file>
+devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
+                         [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--no-verify-signature]
+                         [--guest-home <path>]
+                         [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
 devfence version
 ```
 
 - `--policy-dir` is where baselines named in `extends` are looked up. Default: the folder
   of `<file>`.
 - `--now` fixes the current date for expiry checks. Default: today, UTC.
-- `policy render` validates first; on any error it writes nothing to stdout.
-- `policy render` output is canonical: UTF-8, LF line endings, one trailing newline; JSON
-  with object keys sorted by code point and two-space indentation. The mapping from policy
-  to each target is specified in `render.md` (pending).
+- `policy render` validates first; on any error it writes nothing to stdout. Warnings are
+  reported as for `validate`.
+- `--guest-home` is the home folder of the guest user, default `/Users/dev`.
+- `--vm-net` and `--host-ip` are required for `--target pf` and a usage error otherwise;
+  `--interface` defaults to `bridge100`.
+- The output of each target is specified byte for byte in `render.md`.
 
 ## Exit codes
 
@@ -34,22 +38,24 @@ devfence version
 
 ## Diagnostics
 
-Diagnostics go to stderr, one per line, sorted by pointer and then by code. `text` format:
+Diagnostics go to stderr, one per line, sorted by policy, then pointer, then code. `text` format:
 
 ```text
-error DF-P020 /egress/viaProxy/2/host: host is not in the baseline
-warning DF-W001 /egress/direct/0: entry expired on 2026-06-30 and was dropped
+error DF-P020 payments-ios-team#/egress/viaProxy/2/host: host is not in the baseline
+warning DF-W001 bank-baseline#/egress/direct/0: entry expired on 2026-06-30 and was dropped
 ```
 
 `json` format is one JSON object per line with exactly these keys, in this order:
 
 ```json
-{"severity":"error","code":"DF-P020","pointer":"/egress/viaProxy/2/host","message":"host is not in the baseline"}
+{"severity":"error","code":"DF-P020","policy":"payments-ios-team","pointer":"/egress/viaProxy/2/host","message":"host is not in the baseline"}
 ```
 
-- `pointer` is an RFC 6901 JSON Pointer into the file named on the command line. A
-  diagnostic about the file as a whole uses the empty pointer.
-- `severity`, `code` and `pointer` are part of the contract. `message` is for people and
+- `policy` is the `metadata.name` of the policy the diagnostic is about: the file named on
+  the command line, or its baseline. When the name cannot be read it is the empty string.
+- `pointer` is an RFC 6901 JSON Pointer into that policy's file. A diagnostic about the
+  file as a whole uses the empty pointer.
+- `severity`, `code`, `policy` and `pointer` are part of the contract. `message` is for people and
   is not compared by the conformance suite.
 - All diagnostics are reported, not only the first. If the file fails the schema
   (`DF-P001`), semantic rules are not evaluated.
@@ -76,12 +82,16 @@ warning DF-W001 /egress/direct/0: entry expired on 2026-06-30 and was dropped
 | `DF-P033` | Overlay share is not in the baseline, or has a wider mode |
 | `DF-P034` | Share name listed twice |
 | `DF-P035` | Effective share has no `hostPath` |
+| `DF-P036` | Baseline and overlay give one path different kinds |
+| `DF-P037` | Grant below a denied folder |
+| `DF-P038` | Rule on a reserved path |
 | `DF-P040` | Subscription provider forbidden by the baseline |
 | `DF-P041` | Subscription provider outside a development environment |
 | `DF-P042` | Overlay drops a denied tool |
-| `DF-P043` | Overlay changes provider or model |
+| `DF-P043` | Overlay changes provider, model or minimum version |
 | `DF-P044` | Bedrock provider without a model |
 | `DF-P045` | Overlay turns on herdr or the Simulator grants |
+| `DF-P046` | Bedrock provider without exactly one `bedrock-runtime` host |
 | `DF-P050` | Anthropic or Claude host listed while the provider is Bedrock |
 | `DF-S001` | Signature file missing |
 | `DF-S002` | Signature invalid |

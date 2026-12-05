@@ -9,7 +9,8 @@ The design, threat model, phased plan and setup steps are in
 
 **Status: Phase 1 prototype.** The scripts here build the stack by hand on one Mac. The
 `devfence` tool that will replace them (policy compiler, gateway, VM control, in Rust and Go)
-is not written yet. Host names for the final product are placeholders.
+is not written yet; its contract is in `spec/`, with conformance cases in `conformance/`.
+Host names for the final product are placeholders.
 
 ## Layers
 
@@ -63,6 +64,7 @@ devfence-test <scheme>       # Simulator tests, under the wider profile
 ```sh
 just check-final      # final files are Bedrock only
 just check-profiles   # the agent profile is a subset of the developer profile
+just check-spec       # spec, examples and conformance cases agree (needs uv)
 just pf-status        # pf rules and counters (sudo)
 ```
 

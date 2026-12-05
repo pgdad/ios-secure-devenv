@@ -1,0 +1,25 @@
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: team
+  environment: development
+  extends: [dev-bedrock]
+egress:
+  viaProxy:
+    - host: github.example-bank.com
+    - host: bedrock-runtime.us-east-1.amazonaws.com
+filesystem:
+  shares:
+    - { name: specs, hostPath: ~/dev/api-specs, mode: ro }
+    - { name: app, hostPath: ~/dev/payments-ios, mode: rw }
+  rules:
+    - { path: /Volumes/My Shared Files/app, kind: dir, access: rw }
+    - { path: /Volumes/My Shared Files/app/Config/Signing.xcconfig, kind: file, access: ro }
+    - { path: /Volumes/My Shared Files/app/Generated, kind: dir, access: ro }
+    - { path: /Volumes/My Shared Files/specs, kind: dir, access: ro }
+    - { path: ~/Library/Developer/Xcode/DerivedData, kind: dir, access: rw }
+agents:
+  claude:
+    provider: bedrock
+    model: us.anthropic.example-inference-profile
+    denyTools: [WebSearch, WebFetch, "Bash(git push:*)"]

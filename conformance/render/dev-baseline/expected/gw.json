@@ -1,0 +1,10 @@
+{
+  "direct": [],
+  "listenPort": 3128,
+  "upstream": null,
+  "viaProxy": [
+    "api.anthropic.com",
+    "claude.ai",
+    "platform.claude.com"
+  ]
+}

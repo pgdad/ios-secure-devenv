@@ -8,6 +8,8 @@ Runs before any implementation exists, so it cannot check semantic results. It c
   - a case that expects DF-P001 has a policy that fails the schema at the expected pointer
   - every other case uses only policies that match the schema, so its diagnostics are
     semantic and not schema errors
+  - every conformance/render case has all targets, in canonical form, and its agent
+    profile has no signal or socket grants
 
 Usage: uv run --with jsonschema --with pyyaml conformance/runner/check_spec.py
 """
@@ -106,14 +108,14 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
         bad(where, "expect needs exit and diagnostics")
         continue
     for d in diagnostics:
-        if set(d) != {"severity", "code", "pointer"}:
-            bad(where, "a diagnostic needs exactly severity, code, pointer")
+        if set(d) != {"severity", "code", "policy", "pointer"}:
+            bad(where, "a diagnostic needs exactly severity, code, policy, pointer")
         if d.get("code") not in known_codes:
             bad(where, f"code {d.get('code')} is not in spec/cli.md")
         if (d.get("severity") == "warning") != str(d.get("code", "")).startswith("DF-W"):
             bad(where, f"severity does not fit {d.get('code')}")
-    if diagnostics != sorted(diagnostics, key=lambda d: (d["pointer"], d["code"])):
-        bad(where, "diagnostics must be sorted by pointer, then code")
+    if diagnostics != sorted(diagnostics, key=lambda d: (d["policy"], d["pointer"], d["code"])):
+        bad(where, "diagnostics must be sorted by policy, pointer, then code")
     has_error = any(d["severity"] == "error" for d in diagnostics)
     if has_error != (expect["exit"] in (3, 4)):
         bad(where, "exit code does not fit the diagnostics")
@@ -129,7 +131,48 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
         elif errors:
             bad(where, f"{name} fails the schema at {sorted(errors)}")
 
+TARGETS = {"nono-agent.json", "nono-test.json", "claude.json", "gw.json", "vm.json", "pf.conf"}
+render_count = 0
+for folder in sorted(p for p in (ROOT / "conformance/render").iterdir() if p.is_dir()):
+    where = f"conformance/render/{folder.name}"
+    render_count += 1
+    case = yaml.safe_load((folder / "case.yaml").read_text())
+    if set(case) - {"id", "feature", "note", "policy", "args", "pfArgs", "expect"}:
+        bad(where, "unknown keys in case.yaml")
+    if case.get("id") != folder.name:
+        bad(where, "id must equal the folder name")
+    if case.get("feature") not in features:
+        bad(where, f"unknown feature {case.get('feature')}")
+    if not (folder / str(case.get("policy"))).is_file():
+        bad(where, "policy file missing")
+    for path in sorted((folder / "policies").glob("*.yaml")):
+        doc = yaml.safe_load(path.read_text())
+        for error in validator.iter_errors(doc):
+            bad(where, f"{path.name} fails the schema at {pointer(error)}")
+        if doc.get("metadata", {}).get("name") != path.stem:
+            bad(where, f"{path.name}: metadata.name must equal the file name")
+    for d in (case.get("expect") or {}).get("diagnostics", []):
+        if set(d) != {"severity", "code", "policy", "pointer"} or d.get("code") not in known_codes:
+            bad(where, f"bad diagnostic {d}")
+    found = {p.name for p in (folder / "expected").iterdir()}
+    if found != TARGETS:
+        bad(where, f"expected/ must hold exactly {sorted(TARGETS)}")
+    for name in sorted(found & TARGETS):
+        data = (folder / "expected" / name).read_bytes()
+        if b"\r" in data or not data.endswith(b"\n") or data.endswith(b"\n\n"):
+            bad(where, f"{name}: needs LF endings and exactly one trailing newline")
+        if name.endswith(".json"):
+            canonical = json.dumps(json.loads(data), sort_keys=True, indent=2, ensure_ascii=False) + "\n"
+            if canonical.encode() != data:
+                bad(where, f"{name}: not in canonical form")
+    agent = json.loads((folder / "expected/nono-agent.json").read_text())
+    if "security" in agent or "unix_socket_subtree" in agent["filesystem"]:
+        bad(where, "nono-agent.json must not have signal or socket grants")
+    settings = json.loads((folder / "expected/claude.json").read_text())
+    if settings["allowedProviders"] == ["bedrock"] and re.search(r"anthropic\.com|claude\.ai|claude\.com|forceLoginMethod", json.dumps([settings, agent])):
+        bad(where, "a Bedrock render mentions a subscription host or login method")
+
 if problems:
     print("\n".join(problems), file=sys.stderr)
     sys.exit(1)
-print(f"check-spec: ok ({len(examples)} examples, {count} cases, {len(known_codes)} codes)")
+print(f"check-spec: ok ({len(examples)} examples, {count} cli cases, {render_count} render cases, {len(known_codes)} codes)")

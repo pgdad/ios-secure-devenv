@@ -31,7 +31,6 @@ filesystem:
     - { path: /Volumes/My Shared Files/specs, kind: dir, access: ro }
     - { path: /Volumes/My Shared Files/app/Config/Secrets.xcconfig, kind: file, access: none }
     - { path: ~/Library/Developer/Xcode/DerivedData, kind: dir, access: rw }
-    - { path: ~/Library/Developer/CoreSimulator, kind: dir, access: rw, scope: test }
     - { path: ~/.gitconfig, kind: file, access: ro }
 agents:
   claude:

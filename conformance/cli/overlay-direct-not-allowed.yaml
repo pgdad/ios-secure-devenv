@@ -13,4 +13,4 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P021, pointer: "/egress/direct/0" }
+    - { severity: error, code: DF-P021, policy: p, pointer: "/egress/direct/0" }

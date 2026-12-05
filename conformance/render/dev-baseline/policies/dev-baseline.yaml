@@ -1,0 +1,37 @@
+# Development baseline for building this tooling: Claude subscription, no identity proxy.
+# Never used for the final product.
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: dev-baseline
+  environment: development
+constraints:
+  forbidSubscription: false
+egress:
+  viaProxy:
+    - host: api.anthropic.com
+    - host: claude.ai
+    - host: platform.claude.com
+filesystem:
+  shares:
+    - { name: app, hostPath: ~/dev/devfence-sample, mode: rw }
+    - { name: specs, hostPath: ~/dev/devfence-specs, mode: ro }
+  rules:
+    - { path: /Volumes/My Shared Files/app, kind: dir, access: rw }
+    - { path: /Volumes/My Shared Files/specs, kind: dir, access: ro }
+    - { path: /Volumes/My Shared Files/app/Config/Secrets.xcconfig, kind: file, access: none }
+    - { path: ~/Library/Developer/Xcode/DerivedData, kind: dir, access: rw }
+    - { path: /Applications/Xcode-27.2.0.app, kind: dir, access: ro }
+    - { path: ~/Library/Caches, kind: dir, access: rw }
+    - { path: ~/Library/org.swift.swiftpm, kind: dir, access: rw }
+    - { path: ~/.swiftpm, kind: dir, access: rw }
+    - { path: ~/Library/Developer/DVTDownloads, kind: dir, access: rw }
+agents:
+  claude:
+    provider: subscription
+    minimumVersion: 2.1.337
+    denyTools: [WebFetch, WebSearch]
+  herdr:
+    enabled: true
+testRunner:
+  simulator: true

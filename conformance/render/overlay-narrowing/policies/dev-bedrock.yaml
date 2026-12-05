@@ -1,0 +1,48 @@
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: dev-bedrock
+  environment: development
+constraints:
+  forbidSubscription: true
+identityProxy:
+  url: http://idproxy.example-bank.com:8080
+  auth: { type: kerberos }
+  caBundle: /Library/DevFence/bank-ca.pem
+egress:
+  viaProxy:
+    - host: bedrock-runtime.us-east-1.amazonaws.com
+    - host: github.example-bank.com
+    - host: artifactory.example-bank.com
+  direct:
+    - host: ocsp.apple.com
+      ports: [443, 80]
+      reason: Apple certificate revocation checks during code signing
+      approvedBy: SEC-1234
+      expires: "2027-06-30"
+    - host: crl.apple.com
+      ports: [80]
+      reason: Apple certificate revocation lists
+      approvedBy: SEC-1200
+      expires: "2026-06-30"
+filesystem:
+  shares:
+    - { name: app, mode: rw }
+    - { name: specs, mode: rw }
+  rules:
+    - { path: /Volumes/My Shared Files/app, kind: dir, access: rw }
+    - { path: /Volumes/My Shared Files/specs, kind: dir, access: ro }
+    - { path: /Volumes/My Shared Files/app/Config/Secrets.xcconfig, kind: file, access: none }
+    - { path: ~/Library/Developer/Xcode/DerivedData, kind: dir, access: rw }
+    - { path: ~/Library/Caches, kind: dir, access: rw, scope: test }
+agents:
+  claude:
+    provider: bedrock
+    model: us.anthropic.example-inference-profile
+    denyTools: [WebFetch, WebSearch]
+  herdr:
+    enabled: true
+testRunner:
+  simulator: true
+audit:
+  otlpEndpoint: https://otel.example-bank.com

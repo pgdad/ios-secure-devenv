@@ -1,0 +1,20 @@
+{
+  "shares": [
+    {
+      "hostPath": "~/dev/payments-ios",
+      "name": "app",
+      "readOnly": false
+    },
+    {
+      "hostPath": "~/dev/api-specs",
+      "name": "specs",
+      "readOnly": true
+    }
+  ],
+  "tartArgs": [
+    "--net-softnet-block=0.0.0.0/0",
+    "--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22",
+    "--dir=app:~/dev/payments-ios",
+    "--dir=specs:~/dev/api-specs:ro"
+  ]
+}

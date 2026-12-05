@@ -1,0 +1,20 @@
+{
+  "shares": [
+    {
+      "hostPath": "~/dev/devfence-sample",
+      "name": "app",
+      "readOnly": false
+    },
+    {
+      "hostPath": "~/dev/devfence-specs",
+      "name": "specs",
+      "readOnly": true
+    }
+  ],
+  "tartArgs": [
+    "--net-softnet-block=0.0.0.0/0",
+    "--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22",
+    "--dir=app:~/dev/devfence-sample",
+    "--dir=specs:~/dev/devfence-specs:ro"
+  ]
+}

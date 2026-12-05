@@ -13,4 +13,4 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P040, pointer: "/agents/claude/provider" }
+    - { severity: error, code: DF-P040, policy: p, pointer: "/agents/claude/provider" }

@@ -10,6 +10,6 @@ features:
     rust: pending
     go: pending
   - id: policy-render
-    spec: [cli.md]          # render.md is not written yet
+    spec: [render.md, policy.md, cli.md]
     rust: pending
     go: pending

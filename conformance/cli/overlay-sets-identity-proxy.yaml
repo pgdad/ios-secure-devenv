@@ -13,4 +13,4 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P011, pointer: "/identityProxy" }
+    - { severity: error, code: DF-P011, policy: p, pointer: "/identityProxy" }

@@ -1,0 +1,14 @@
+id: overlay-narrowing
+feature: policy-render
+note: >-
+  An overlay that narrows hosts and files. The overlay does not mention Secrets.xcconfig,
+  and the denial still carries over. Two read-only paths inside a read-write share become
+  write denials. The baseline's test-only cache grant is dropped because the overlay's
+  rules do not include it. One direct egress entry has expired.
+policy: policies/team.yaml
+args: [--no-verify-signature, --now, "2026-12-05"]
+pfArgs: [--vm-net, 10.171.251.0/29, --host-ip, 10.171.251.1, --interface, bridge101]
+expect:
+  exit: 0
+  diagnostics:
+    - { severity: warning, code: DF-W001, policy: dev-bedrock, pointer: "/egress/direct/1" }

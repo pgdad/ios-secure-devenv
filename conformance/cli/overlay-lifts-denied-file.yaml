@@ -12,4 +12,4 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P030, pointer: "/filesystem/rules/0/access" }
+    - { severity: error, code: DF-P030, policy: p, pointer: "/filesystem/rules/0/access" }

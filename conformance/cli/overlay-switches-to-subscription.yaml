@@ -7,6 +7,8 @@ files:
     kind: Policy
     metadata: { name: strict-dev, environment: development }
     constraints: { forbidSubscription: true }
+    egress:
+      viaProxy: [ { host: bedrock-runtime.us-east-1.amazonaws.com } ]
     agents:
       claude: { provider: bedrock, model: us.anthropic.example-inference-profile }
   policies/p.yaml:
@@ -18,5 +20,5 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P040, pointer: "/agents/claude/provider" }
-    - { severity: error, code: DF-P043, pointer: "/agents/claude/provider" }
+    - { severity: error, code: DF-P040, policy: p, pointer: "/agents/claude/provider" }
+    - { severity: error, code: DF-P043, policy: p, pointer: "/agents/claude/provider" }

@@ -12,4 +12,4 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P001, pointer: "/filesystem/rules/0/path" }
+    - { severity: error, code: DF-P001, policy: p, pointer: "/filesystem/rules/0/path" }

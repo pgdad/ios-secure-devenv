@@ -45,6 +45,11 @@ it, the baseline's value is used; when the overlay sets it, the rules below appl
 - Share names are unique (`DF-P034`). A share is mounted in the guest at
   `/Volumes/My Shared Files/<name>`.
 - A rule at or below a share with `mode: ro` cannot have `access: rw` (`DF-P031`).
+- A rule with access `ro` or `rw` cannot sit below a `kind: dir` rule with access `none`
+  (`DF-P037`); the sandbox cannot grant inside a denied folder.
+- **Reserved paths.** devfence manages these itself (see `render.md`); a rule at or below
+  one is `DF-P038`: `~/.claude`, `~/.claude.json`, `~/.config/devfence`, `~/.ssh`, `~/.aws`,
+  `~/Library/Keychains`, `~/Library/Developer/CoreSimulator`, `/private/var/tmp`.
 - **Overlay shares.** Each overlay share must have the name of a baseline share, and its
   mode cannot exceed the baseline's (`DF-P033`). The overlay supplies `hostPath`; the
   baseline may leave it out. A policy with `extends` whose effective share has no
@@ -52,7 +57,11 @@ it, the baseline's value is used; when the overlay sets it, the rules below appl
 - **Overlay rules.** For each overlay rule, the baseline's access at that path, in that
   scope, must be at least the rule's access (`DF-P030`). The effective access at any path is
   the lower of the baseline's and the overlay's, so a baseline `none` or `ro` rule can
-  never be lifted.
+  never be lifted. A path that both declare must have the same `kind` (`DF-P036`).
+- **Effective rules.** For each scope (`agent`, `test`): take the paths of all baseline and
+  overlay rules in that scope; give each the lower of the two accesses at that path; then
+  drop every rule whose access equals what its nearest remaining parent rule already gives
+  (or `none` when it has no parent rule).
 
 ## Agents
 
@@ -60,8 +69,10 @@ it, the baseline's value is used; when the overlay sets it, the rules below appl
   (`DF-P041`) and a baseline that does not set `constraints.forbidSubscription: true`
   (`DF-P040`). A baseline that sets `forbidSubscription: true` and itself uses
   `subscription` is also `DF-P040`.
-- `provider: bedrock` requires `model` (`DF-P044`).
-- An overlay cannot change `provider` or `model` (`DF-P043`).
+- `provider: bedrock` requires `model` (`DF-P044`), and the effective `egress.viaProxy`
+  must hold exactly one host of the form `bedrock-runtime.<region>.amazonaws.com`
+  (`DF-P046`); the region is taken from it.
+- An overlay cannot change `provider`, `model` or `minimumVersion` (`DF-P043`).
 - An overlay's `denyTools` must contain every entry of the baseline's (`DF-P042`).
 - An overlay cannot turn on `agents.herdr.enabled` or `testRunner.simulator` when the
   baseline has it off or unset (`DF-P045`).
@@ -72,7 +83,7 @@ One policy renders two nono profiles:
 
 | Profile | Used by | Gets |
 | --- | --- | --- |
-| `agent` | `devfence run -- claude` | Rules with scope `all` or `agent` |
+| `agent` | `devfence run -- claude` | Rules with scope `all` or `agent`, plus Claude Code's own state |
 | `test` | `devfence run --profile test -- ...` | Rules with scope `all` or `test`, plus the Simulator grants when `testRunner.simulator` is true |
 
 The `agent` profile never gets the Simulator grants, a unix socket grant, or a signal mode

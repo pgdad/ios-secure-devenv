@@ -1,0 +1,9 @@
+id: dev-baseline
+feature: policy-render
+note: A baseline on its own, subscription provider; mirrors the Phase 1 development setup.
+policy: policies/dev-baseline.yaml
+args: [--no-verify-signature, --now, "2026-12-05"]
+pfArgs: [--vm-net, 192.168.96.96/29, --host-ip, 192.168.96.97]
+expect:
+  exit: 0
+  diagnostics: []

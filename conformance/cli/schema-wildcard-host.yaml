@@ -12,4 +12,4 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-P001, pointer: "/egress/viaProxy/0/host" }
+    - { severity: error, code: DF-P001, policy: p, pointer: "/egress/viaProxy/0/host" }

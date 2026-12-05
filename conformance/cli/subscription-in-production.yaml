@@ -12,5 +12,5 @@ files:
 expect:
   exit: 3
   diagnostics:
-    - { severity: error, code: DF-S003, pointer: "" }
-    - { severity: error, code: DF-P041, pointer: "/agents/claude/provider" }
+    - { severity: error, code: DF-S003, policy: p, pointer: "" }
+    - { severity: error, code: DF-P041, policy: p, pointer: "/agents/claude/provider" }

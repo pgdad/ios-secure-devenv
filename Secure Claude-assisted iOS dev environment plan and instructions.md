@@ -153,77 +153,65 @@ One signed policy file per workspace describes network and filesystem access onc
 
 ### Policy file
 
+The contract lives in `spec/`: `policy.schema.json` (shape), `policy.md` (rules a schema cannot express), `render.md` (the output of every target, byte for byte) and `cli.md` (commands, exit codes, diagnostic codes). Where this section and `spec/` differ, `spec/` applies. A team overlay looks like this; full examples are in `spec/examples/`.
+
 ```yaml
 apiVersion: devfence/v1
 kind: Policy
 metadata:
   name: payments-ios-team
-  extends: [bank-baseline]          # overlays may only narrow, see rules below
-
-identityProxy:
-  url: http://idproxy.example-bank.com:8080
-  auth: { type: kerberos }          # kerberos | mtls | basic-from-keychain | none
-  caBundle: /Library/DevFence/bank-ca.pem
+  environment: production           # production | development
+  extends: [bank-baseline]          # one baseline; overlays may only narrow
 
 egress:
-  viaProxy:                         # reachable only through the identity proxy
+  viaProxy:                         # a subset of the baseline's hosts
     - host: bedrock-runtime.us-east-1.amazonaws.com
     - host: github.example-bank.com
-    - host: artifactory.example-bank.com
-  direct:                           # explicit exceptions that bypass the proxy
-    - host: ocsp.apple.com
-      ports: [80, 443]
-      reason: Apple certificate revocation checks during code signing
-      approvedBy: SEC-1234
-      expires: 2027-06-30
 
 filesystem:
-  shares:                           # host folders mounted into the VM
-    - name: app
-      hostPath: ~/dev/payments-ios
-      mode: rw
-    - name: specs
-      hostPath: ~/dev/api-specs
-      mode: ro
+  shares:                           # the baseline fixes names and widest modes; the team supplies folders
+    - { name: app, hostPath: ~/dev/payments-ios, mode: rw }
+    - { name: specs, hostPath: ~/dev/api-specs, mode: ro }
   rules:                            # per-process rules inside the VM (nono)
-    - { path: /Volumes/My Shared Files/app, kind: dir,  access: rw }
+    - { path: /Volumes/My Shared Files/app, kind: dir, access: rw }
     - { path: /Volumes/My Shared Files/specs, kind: dir, access: ro }
-    - { path: /Volumes/My Shared Files/app/Config/Secrets.xcconfig, kind: file, access: none }
+    - { path: /Volumes/My Shared Files/app/Config/Signing.xcconfig, kind: file, access: ro }
     - { path: ~/Library/Developer/Xcode/DerivedData, kind: dir, access: rw }
-    - { path: ~/.gitconfig, kind: file, access: ro }
 
 agents:
   claude:
+    provider: bedrock               # subscription only in a development environment
     model: <approved inference profile>
-    denyTools: [WebFetch, WebSearch]
-  herdr:
-    integrations: [claude]
-
-audit:
-  otlpEndpoint: https://otel.example-bank.com
+    denyTools: [WebFetch, WebSearch, "Bash(curl:*)"]
 ```
 
-### Rules the schema enforces
+The baseline also holds what overlays cannot touch: `constraints` (`forbidSubscription`, `allowDirectEgressOverlays`), `identityProxy`, `egress.direct` exceptions with `reason`, `approvedBy` and `expires`, `audit`, and whether herdr and the Simulator test grants are on.
+
+### Rules the spec enforces
 
 - **Default deny.** Anything not listed is blocked, for network and for files.
-- **Most specific path wins.** A file rule beats its directory rule, so a read-write folder can hide one secret file (`access: none`) or protect one file (`access: ro`).
-- **Overlays only narrow.** A team overlay can remove hosts, paths or rights from the bank baseline, never add them. The one exception is `egress.direct`, which an overlay can add only if each entry carries `reason`, `approvedBy` and a future `expires` date, and the baseline sets `allowDirectEgressOverlays: true`.
-- **Expired exceptions drop out.** `devfence policy render` omits a direct egress entry after its `expires` date and warns.
-- **No credentials in the policy.** Proxy auth material comes from the host keychain or Kerberos ticket at gateway start-up.
-- **Signed.** The policy is signed (Sigstore cosign, or the bank's own signing key); `devfence` refuses an unsigned or altered file.
+- **Most specific path wins.** A file rule beats its directory rule, so a read-write folder can hide one secret file (`access: none`) or protect one file (`access: ro`). nono's grants only add up, so a read-only path inside a read-write folder is rendered as a Seatbelt write denial; tested on 5 Dec 2026, it blocks write, delete, move and replace.
+- **Overlays only narrow.** A team overlay can remove hosts, paths or rights from the baseline, never add them; a baseline denial carries over even when the overlay does not mention it. The one exception is `egress.direct`, which an overlay can add only if the baseline sets `allowDirectEgressOverlays: true`.
+- **Expired exceptions drop out.** A direct egress entry past its `expires` date is omitted with a warning.
+- **Subscription is fenced in.** `provider: subscription` is an error outside a development environment or under a baseline with `forbidSubscription: true`; a Bedrock policy cannot list an Anthropic or Claude host.
+- **Two sandbox profiles.** One policy renders an `agent` profile and a wider `test` profile for Simulator runs; rules carry a `scope`. The agent profile never gets socket or signal grants.
+- **No credentials in the policy.** The schema has no field for a secret; proxy auth material comes from the host keychain or Kerberos ticket at gateway start-up.
+- **Signed.** `devfence` refuses an unsigned or altered policy; skipping the check is allowed for development policies only. The signature format is decided in Phase 3.
 
 ### What each part compiles to
 
-| Policy part | nono profile (guest) | Claude Code managed settings (guest) | VM definition (host) | pf anchor and gateway (host) |
+| Policy part | `nono-agent`, `nono-test` (guest) | `claude` managed settings (guest) | `vm` (host) | `gw` and `pf` (host) |
 | --- | --- | --- | --- | --- |
-| `identityProxy` | `network.upstream_proxy` = host gateway | `env.HTTPS_PROXY` = host gateway, CA path | none | Gateway chains to the proxy and adds auth |
-| `egress.viaProxy` | `network.allow_domain` | `sandbox.network.allowedDomains` | none | Gateway allow-list, proxied |
-| `egress.direct` | `network.allow_domain` | `sandbox.network.allowedDomains` | none | Gateway allow-list, direct connect; pf passes only from the gateway process user |
+| `identityProxy` | none; the profile always points at the host gateway | `NODE_EXTRA_CA_CERTS` from `caBundle` | none | `gw`: upstream proxy and auth type |
+| `egress.viaProxy` | `network.allow_domain` | none | none | `gw`: allow-list, proxied |
+| `egress.direct` | `network.allow_domain` | none | none | `gw`: allow-list with ports, direct connect |
 | `filesystem.shares` | none | none | Shared folder, read-only flag when `mode: ro` | none |
-| `filesystem.rules` (dir) | `filesystem.allow` or `read` | `sandbox.filesystem.allowWrite` or `allowRead` | none | none |
-| `filesystem.rules` (file) | `filesystem.allow_file`, `read_file`, or `deny` | `sandbox.filesystem.denyRead` or `allowRead` | none | none |
-| `agents.claude` | profile copied from nono's Claude profile, minus its Keychains grant | `permissions.deny`, `allowedProviders`, model pins | none | none |
-| `audit` | `--audit-integrity` on | OpenTelemetry `env` | none | Gateway JSON log path |
+| `filesystem.rules` | `allow`, `read`, `allow_file`, `read_file`, `deny`, or a write denial | none | none | none |
+| `agents.claude` | none | `allowedProviders`, `permissions.deny`, Bedrock `env`, minimum version | none | none |
+| `testRunner.simulator` | `nono-test` only: CoreSimulator, launchd sockets, signals | none | none | none |
+| `audit` | none | OpenTelemetry `env` | none | none |
+
+`pf` takes the VM subnet and host address as arguments, because Softnet changes them at every start. Claude Code's own sandbox is off in the rendered settings, since macOS does not allow it inside nono.
 
 The guest only ever sees one proxy address, the host gateway. The gateway decides per connection whether to send it through the identity proxy or straight out, which is what lets individual direct egress rules sit beside the proxy without giving the VM a general route to the internet.
 
@@ -238,7 +226,7 @@ The glue nobody ships off the shelf is policy compilation and the host-side egre
 | Command | Purpose |
 | --- | --- |
 | `devfence policy validate <file>` | Check a policy against `spec/policy.schema.json`, resolve overlays, verify its signature |
-| `devfence policy render --target <t>` | Compile one policy into each enforcement layer's native config: `nono`, `claude` (managed settings), `pf` (host anchor), `vm` (Tart run arguments and shares) |
+| `devfence policy render --target <t>` | Compile one policy into each enforcement layer's native config: `nono-agent`, `nono-test`, `claude` (managed settings), `gw` (gateway), `vm` (Tart run arguments and shares), `pf` (host anchor) |
 | `devfence gw` | Host-side egress gateway: the only address the VM can reach. Chains HTTP CONNECT to the identity proxy, opens the listed direct egress routes, denies and logs everything else |
 | `devfence vm up / down / status / reset` | Create the VM from a pinned image, attach shares read-only or read-write, start it on the isolated network, apply the pf anchor |
 | `devfence run -- <cmd>` | Inside the guest: start `claude` or `herdr` under nono with the rendered profile, proxy variables and CA bundle set |
@@ -257,7 +245,7 @@ ios-secure-devenv/
     features.yaml             # feature ids and their status per language
     examples/                 # sample policies (baseline, team overlay)
   conformance/
-    render/<case>/            # policy.yaml + expected nono.json, claude.json, pf.conf, vm.json
+    render/<case>/            # case.yaml, policies/, expected/ with one file per target
     cli/<case>.yaml           # args, stdin, expected stdout, stderr, exit code
     gw/<case>.yaml            # scripted connections and expected allow, deny, log lines
     runner/                   # small harness, runs any binary via DEVFENCE_BIN
