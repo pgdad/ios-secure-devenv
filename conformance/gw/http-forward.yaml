@@ -1,0 +1,66 @@
+id: http-forward
+feature: gw-connect
+note: 'Plain HTTP requests are forwarded with a rewritten head: origin-form path, the Host of the URL, hop-by-hop
+  headers removed, Connection: close added.'
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+      - host: crl.apple.com
+        ports: [8080]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+origins:
+- {name: 'ocsp.apple.com:80'}
+- {name: 'crl.apple.com:8080'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- request: GET http://ocsp.apple.com/abc?x=1 HTTP/1.1
+  headers: ['Host: evil.example', 'Proxy-Connection: keep-alive', 'Accept: */*', 'connection: keep-alive', 'PROXY-AUTHORIZATION:
+      Basic eDp5', 'Keep-Alive: timeout=5', 'X-Custom:  kept as is ']
+  expect:
+    status: forwarded
+    origin: ocsp.apple.com:80
+    received: ['GET /abc?x=1 HTTP/1.1', 'Host: ocsp.apple.com', 'Accept: */*', 'X-Custom:  kept as is ', 'Connection:
+        close', '']
+- request: POST http://crl.apple.com:8080 HTTP/1.0
+  headers: ['Content-Type: application/ocsp-request']
+  expect:
+    status: forwarded
+    origin: crl.apple.com:8080
+    received: [POST / HTTP/1.0, 'Host: crl.apple.com:8080', 'Content-Type: application/ocsp-request', 'Connection:
+        close', '']
+- request: HEAD http://OCSP.Apple.com?q=1 HTTP/1.1
+  headers: []
+  expect:
+    status: forwarded
+    origin: ocsp.apple.com:80
+    received: ['HEAD /?q=1 HTTP/1.1', 'Host: ocsp.apple.com', 'Connection: close', '']
+log:
+- {event: connect, id: 1, client: 127.0.0.1, method: GET, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
+  reason: ok}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 283}
+- {event: connect, id: 2, client: 127.0.0.1, method: POST, host: crl.apple.com, port: 8080, decision: allow, route: direct,
+  reason: ok}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 265}
+- {event: connect, id: 3, client: 127.0.0.1, method: HEAD, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
+  reason: ok}
+- {event: close, id: 3, bytesUp: 5, bytesDown: 194}

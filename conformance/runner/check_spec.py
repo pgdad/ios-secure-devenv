@@ -164,7 +164,7 @@ for path in sorted((ROOT / "conformance/gw").glob("*.yaml")):
             bad(where, f"bad step {step}")
     for entry in case.get("log") or []:
         if entry.get("event") == "connect":
-            if list(entry) != ["event", "id", "client", "host", "port", "decision", "route", "reason"]:
+            if list(entry) != ["event", "id", "client", "method", "host", "port", "decision", "route", "reason"]:
                 bad(where, f"bad log entry {entry}")
             reasons = {"allow": {"ok"}, "deny": {"client", "timeout", "bad-request", "method", "host", "port"},
                        "error": {"connect-failed", "upstream-unreachable", "upstream-refused"}}

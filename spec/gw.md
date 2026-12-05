@@ -1,13 +1,13 @@
 # Gateway
 
 `devfence gw` is the host-side egress gateway: the only address the VM can reach. It
-accepts HTTP `CONNECT` requests, decides each one from the policy, and either tunnels it
-or refuses it. Every decision is logged. Both implementations must behave identically for
+accepts HTTP `CONNECT` requests and plain HTTP proxy requests (`GET http://...`, which
+system OCSP checks use), decides each one from the policy, and either carries it or
+refuses it. Every decision is logged. Both implementations must behave identically for
 everything in this file.
 
-This first version tunnels `CONNECT` only. Not yet specified: forwarding of plain HTTP
-requests (`GET http://...`, which system OCSP checks on port 80 use), upstream
-authentication (Kerberos, mTLS, keychain) and TLS to the upstream proxy.
+Not yet specified: upstream authentication (Kerberos, mTLS, keychain) and TLS to the
+upstream proxy.
 
 ## Command
 
@@ -49,13 +49,21 @@ this order:
 2. **Head.** The request head ends with the first `\r\n\r\n`. If it does not arrive
    within the head timeout: status 408, reason `timeout`. If the connection ends first,
    or the first 8192 bytes hold no end of head: 400, reason `bad-request`.
-3. **Request line.** The first line must be three parts separated by single spaces,
-   none empty, the last one `HTTP/1.1` or `HTTP/1.0`; otherwise 400, `bad-request`.
-   Other header lines are ignored.
-4. **Method.** A method other than `CONNECT`: 405, reason `method`.
-5. **Target.** The target is split at its last colon into host and port. The host is 1
-   to 253 characters from `A-Z a-z 0-9 . -`; the port is 1 to 5 digits without a leading
-   zero, from 1 to 65535. Otherwise 400, `bad-request`. The host is then lower-cased.
+3. **Request line.** The first line must hold only bytes from 0x20 to 0x7E and be three
+   parts separated by single spaces, none empty, the last one `HTTP/1.1` or `HTTP/1.0`;
+   otherwise 400, `bad-request`.
+4. **Method.** `CONNECT` asks for a tunnel. `GET`, `HEAD`, `POST`, `PUT`, `PATCH`,
+   `DELETE` and `OPTIONS` ask for a forward. Any other method: 405, reason `method`.
+5. **Target.** A failure in this step is 400, `bad-request`.
+   - Tunnel: the target is split at its last colon into host and port.
+   - Forward: the target must start with `http://`. The authority is what follows, up
+     to the first `/` or `?`; the path is the rest, with `/` put in front when it does
+     not start with `/`. An authority with a colon is split at its last colon into host
+     and port; without one the port is 80.
+   - The host is 1 to 253 characters from `A-Z a-z 0-9 . -`; the port is 1 to 5 digits
+     without a leading zero, from 1 to 65535. The host is then lower-cased.
+   - Forward: every header line must have a colon after at least one character and must
+     not contain a carriage return or line feed. Tunnel: header lines are ignored.
 6. **Policy.**
    - Host in `egress.viaProxy`: the port must be 443, else 403, reason `port`.
    - Host in an `egress.direct` entry: the entry must not be expired, else 403, reason
@@ -75,11 +83,24 @@ this order:
      `CONNECT <host>:<port> HTTP/1.1\r\nHost: <host>:<port>\r\n\r\n` and read the response
      head under the rules of step 2. The second part of its first line must be three
      characters starting with `2`. Anything else: 502, reason `upstream-refused`.
-9. **Tunnel.** The gateway answers `HTTP/1.1 200 Connection established\r\n\r\n` and
-   copies bytes both ways. Bytes that arrived after the request head go to the target;
-   bytes that arrived after the upstream's response head go to the client. When one
-   direction ends, by end of stream or by error, the gateway stops writing to the other
-   side (half-close) and keeps copying the other direction until it ends too.
+9. **Carry.**
+   - Tunnel: the gateway answers `HTTP/1.1 200 Connection established\r\n\r\n`.
+   - Forward: the gateway answers nothing itself. It sends the target a new head:
+     `<method> <path> <version>\r\n`, then `Host: <host>\r\n` (`<host>:<port>` when the
+     port is not 80), then the client's header lines in their order and unchanged,
+     except those named `Host`, `Connection`, `Proxy-Connection`, `Proxy-Authorization`
+     or `Keep-Alive` (ASCII letters compared without case), then
+     `Connection: close\r\n\r\n`.
+   - Then, for both, the gateway copies bytes both ways. Bytes that arrived after the
+     request head go to the target; bytes that arrived after the upstream's response
+     head go to the client. When one direction ends, by end of stream or by error, the
+     gateway stops writing to the other side (half-close) and keeps copying the other
+     direction until it ends too.
+
+A forward carries one request per connection, and the policy for it is the same as for a
+tunnel: only host and port decide. The gateway does not read the request body or the
+answer, so whatever follows the head reaches the same host and port and nothing else. A
+`viaProxy` host accepts port 443 only, so a forward to one is normally refused by `port`.
 
 Refusals are answered with
 
@@ -97,23 +118,26 @@ exactly these, in this order. `time` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
 
 ```json
 {"time":"...","event":"listening","address":"192.168.64.1:3128","policy":"bank-baseline","upstream":"idproxy.example-bank.com:8080"}
-{"time":"...","event":"connect","id":1,"client":"192.168.64.2","host":"claude.ai","port":443,"decision":"allow","route":"proxy","reason":"ok"}
+{"time":"...","event":"connect","id":1,"client":"192.168.64.2","method":"CONNECT","host":"claude.ai","port":443,"decision":"allow","route":"proxy","reason":"ok"}
 {"time":"...","event":"close","id":1,"bytesUp":517,"bytesDown":4096}
 ```
 
 - `listening` is the first line. `address` is the bound address with the real port;
   `upstream` is the upstream `host:port`, or the empty string.
 - `connect` is written once per accepted connection, when its outcome is known: for a
-  tunnel, after the target (and the upstream proxy) accepted and before the 200 answer.
+  tunnel or forward, after the target (and the upstream proxy) accepted and before
+  anything is sent on.
   `id` counts accepted connections from 1.
   - `decision` is `allow` (reason `ok`), `deny` (reasons `client`, `timeout`,
     `bad-request`, `method`, `host`, `port`) or `error` (reasons `connect-failed`,
     `upstream-unreachable`, `upstream-refused`).
+  - `method` is the request method once step 4 has passed; before that it is `""`.
   - `host` and `port` are the lower-cased host and the port once step 5 has passed;
     before that they are `""` and `0`.
   - `route` is `proxy` or `direct` once step 7 has passed, else `""`.
-- `close` is written when a tunnel has ended in both directions. `bytesUp` counts bytes
-  written to the target, `bytesDown` bytes written to the client, both without the
-  heads.
+- `close` is written when a tunnel or forward has ended in both directions. `bytesUp`
+  counts bytes written to the target and `bytesDown` bytes written to the client. The
+  request head, the head the gateway sends to the target, the upstream proxy's response
+  head and the 200 answer are not counted; a forwarded answer is counted whole.
 - Everything except `time` and the port in `address` is compared by the conformance
   suite (`conformance/gw`).

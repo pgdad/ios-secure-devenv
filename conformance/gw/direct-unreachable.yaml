@@ -29,4 +29,5 @@ steps:
 - request: CONNECT ocsp.apple.com:443 HTTP/1.1
   expect: {status: 502}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: ocsp.apple.com, port: 443, decision: error, route: direct, reason: connect-failed}
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 443, decision: error,
+  route: direct, reason: connect-failed}

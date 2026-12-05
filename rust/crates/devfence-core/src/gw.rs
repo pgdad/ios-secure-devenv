@@ -233,15 +233,67 @@ fn read_head(stream: &mut TcpStream, timeout: Duration) -> Result<(Vec<u8>, Vec<
     result
 }
 
+/// The parts of the request line, or nothing when it holds a byte outside 0x20 to 0x7E.
 fn first_line(head: &[u8]) -> Vec<String> {
     let end = head
         .windows(2)
         .position(|w| w == b"\r\n")
         .unwrap_or(head.len());
-    String::from_utf8_lossy(&head[..end])
+    let line = &head[..end];
+    if line.iter().any(|b| !(0x20..=0x7e).contains(b)) {
+        return Vec::new();
+    }
+    String::from_utf8_lossy(line)
         .split(' ')
         .map(str::to_string)
         .collect()
+}
+
+const FORWARD_METHODS: [&str; 7] = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
+const DROPPED_HEADERS: [&str; 5] = [
+    "host",
+    "connection",
+    "proxy-connection",
+    "proxy-authorization",
+    "keep-alive",
+];
+
+/// What is known about a connection so far, for its log line.
+#[derive(Default)]
+struct Seen {
+    method: String,
+    host: String,
+    port: i64,
+    route: &'static str,
+}
+
+/// Builds the head sent to the target of a forward. None when a header line is malformed.
+fn forward_head(head: &[u8], request_line: &str, host_header: &str) -> Option<Vec<u8>> {
+    let mut out = format!("{request_line}\r\nHost: {host_header}\r\n").into_bytes();
+    let mut rest = &head[..head.len() - 4];
+    let mut first = true;
+    loop {
+        let end = rest.windows(2).position(|w| w == b"\r\n");
+        let line = &rest[..end.unwrap_or(rest.len())];
+        if !first {
+            let colon = line.iter().position(|b| *b == b':')?;
+            if colon < 1 || line.iter().any(|b| *b == b'\r' || *b == b'\n') {
+                return None;
+            }
+            let name = line[..colon].to_ascii_lowercase();
+            if !DROPPED_HEADERS.iter().any(|d| d.as_bytes() == name) {
+                out.extend_from_slice(line);
+                out.extend_from_slice(b"\r\n");
+            }
+        }
+        first = false;
+        match end {
+            Some(i) => rest = &rest[i + 2..],
+            None => break,
+        }
+    }
+    out.extend_from_slice(b"Connection: close\r\n\r\n");
+    Some(out)
 }
 
 fn status_text(status: u16) -> &'static str {
@@ -325,49 +377,46 @@ impl Gateway {
             _ => Ipv4Addr::UNSPECIFIED,
         };
         let client_text = client_ip.to_string();
-        let finish = |client: &mut TcpStream,
-                      host: &str,
-                      port: i64,
-                      route: &str,
-                      decision: &str,
-                      reason: &str,
-                      status: u16| {
-            self.log(
-                "connect",
-                &[
-                    ("id", Field::Number(id)),
-                    ("client", Field::Text(&client_text)),
-                    ("host", Field::Text(host)),
-                    ("port", Field::Number(port)),
-                    ("decision", Field::Text(decision)),
-                    ("route", Field::Text(route)),
-                    ("reason", Field::Text(reason)),
-                ],
-            );
-            if status != 0 {
-                let _ = client.write_all(
-                    format!(
+        let finish =
+            |client: &mut TcpStream, seen: &Seen, decision: &str, reason: &str, status: u16| {
+                self.log(
+                    "connect",
+                    &[
+                        ("id", Field::Number(id)),
+                        ("client", Field::Text(&client_text)),
+                        ("method", Field::Text(&seen.method)),
+                        ("host", Field::Text(&seen.host)),
+                        ("port", Field::Number(seen.port)),
+                        ("decision", Field::Text(decision)),
+                        ("route", Field::Text(seen.route)),
+                        ("reason", Field::Text(reason)),
+                    ],
+                );
+                if status != 0 {
+                    let _ = client.write_all(
+                        format!(
                         "HTTP/1.1 {status} {}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
                         status_text(status)
                     )
-                    .as_bytes(),
-                );
-            }
-        };
+                        .as_bytes(),
+                    );
+                }
+            };
+        let mut seen = Seen::default();
         if let Some((network, mask)) = self.opts.allow_from {
             if u32::from(client_ip) & mask != network {
-                finish(&mut client, "", 0, "", "deny", "client", 0);
+                finish(&mut client, &seen, "deny", "client", 0);
                 return;
             }
         }
-        let (head, early) = match read_head(&mut client, self.opts.head_timeout) {
+        let (mut head, early) = match read_head(&mut client, self.opts.head_timeout) {
             Ok(parts) => parts,
             Err(HeadError::Timeout) => {
-                finish(&mut client, "", 0, "", "deny", "timeout", 408);
+                finish(&mut client, &seen, "deny", "timeout", 408);
                 return;
             }
             Err(HeadError::Bad) => {
-                finish(&mut client, "", 0, "", "deny", "bad-request", 400);
+                finish(&mut client, &seen, "deny", "bad-request", 400);
                 return;
             }
         };
@@ -377,31 +426,57 @@ impl Gateway {
             || parts[1].is_empty()
             || (parts[2] != "HTTP/1.1" && parts[2] != "HTTP/1.0")
         {
-            finish(&mut client, "", 0, "", "deny", "bad-request", 400);
+            finish(&mut client, &seen, "deny", "bad-request", 400);
             return;
         }
-        if parts[0] != "CONNECT" {
-            finish(&mut client, "", 0, "", "deny", "method", 405);
+        let forward = FORWARD_METHODS.contains(&parts[0].as_str());
+        if parts[0] != "CONNECT" && !forward {
+            finish(&mut client, &seen, "deny", "method", 405);
             return;
         }
-        let target_parts = parts[1]
-            .rsplit_once(':')
+        seen.method = parts[0].clone();
+        let mut path = String::new();
+        let split = if forward {
+            parts[1].strip_prefix("http://").map(|rest| {
+                let end = rest.find(['/', '?']).unwrap_or(rest.len());
+                path = rest[end..].to_string();
+                if !path.starts_with('/') {
+                    path.insert(0, '/');
+                }
+                rest[..end].rsplit_once(':').unwrap_or((&rest[..end], "80"))
+            })
+        } else {
+            parts[1].rsplit_once(':')
+        };
+        let target_parts = split
             .filter(|(h, _)| valid_gateway_host(h))
             .and_then(|(h, p)| Some((h, p, parse_port(p, false)?)));
         let Some((raw_host, raw_port, port_number)) = target_parts else {
-            finish(&mut client, "", 0, "", "deny", "bad-request", 400);
+            finish(&mut client, &seen, "deny", "bad-request", 400);
             return;
         };
         let host = raw_host.to_ascii_lowercase();
         let port = i64::from(port_number);
         let target = format!("{host}:{raw_port}");
-        let route;
+        if forward {
+            let request_line = format!("{} {path} {}", seen.method, parts[2]);
+            let host_header = if port == 80 { &host } else { &target };
+            match forward_head(&head, &request_line, host_header) {
+                Some(new_head) => head = new_head,
+                None => {
+                    finish(&mut client, &seen, "deny", "bad-request", 400);
+                    return;
+                }
+            }
+        }
+        seen.host = host.clone();
+        seen.port = port;
         if self.via.contains(&host) {
             if port != 443 {
-                finish(&mut client, &host, port, "", "deny", "port", 403);
+                finish(&mut client, &seen, "deny", "port", 403);
                 return;
             }
-            route = if self.upstream.is_empty() {
+            seen.route = if self.upstream.is_empty() {
                 "direct"
             } else {
                 "proxy"
@@ -413,38 +488,29 @@ impl Gateway {
                 date_of(now_secs())
             };
             if entry.expires < today {
-                finish(&mut client, &host, port, "", "deny", "host", 403);
+                finish(&mut client, &seen, "deny", "host", 403);
                 return;
             }
             if !entry.ports.contains(&port) {
-                finish(&mut client, &host, port, "", "deny", "port", 403);
+                finish(&mut client, &seen, "deny", "port", 403);
                 return;
             }
-            route = "direct";
+            seen.route = "direct";
         } else {
-            finish(&mut client, &host, port, "", "deny", "host", 403);
+            finish(&mut client, &seen, "deny", "host", 403);
             return;
         }
         let mut late = Vec::new();
         let mut server;
-        if route == "direct" {
+        if seen.route == "direct" {
             let Some(stream) = self.dial(&target) else {
-                finish(
-                    &mut client,
-                    &host,
-                    port,
-                    route,
-                    "error",
-                    "connect-failed",
-                    502,
-                );
+                finish(&mut client, &seen, "error", "connect-failed", 502);
                 return;
             };
             server = stream;
         } else {
             let Some(stream) = self.dial(&self.upstream) else {
-                let reason = "upstream-unreachable";
-                finish(&mut client, &host, port, route, "error", reason, 502);
+                finish(&mut client, &seen, "error", "upstream-unreachable", 502);
                 return;
             };
             server = stream;
@@ -461,20 +527,22 @@ impl Gateway {
             match accepted {
                 Some(rest) => late = rest,
                 None => {
-                    let reason = "upstream-refused";
-                    finish(&mut client, &host, port, route, "error", reason, 502);
+                    finish(&mut client, &seen, "error", "upstream-refused", 502);
                     return;
                 }
             }
         }
-        finish(&mut client, &host, port, route, "allow", "ok", 0);
+        finish(&mut client, &seen, "allow", "ok", 0);
         let (mut up, mut down) = (0, 0);
         let clones = (client.try_clone(), server.try_clone());
         if let (Ok(mut client_read), Ok(mut server_write)) = clones {
-            if client
-                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
-                .is_ok()
-            {
+            // A forward sends its new head to the target; a tunnel answers the client.
+            let started = if forward {
+                server.write_all(&head)
+            } else {
+                client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            };
+            if started.is_ok() {
                 let upward = std::thread::spawn(move || {
                     let n = pump(&mut client_read, &mut server_write, &early);
                     let _ = server_write.shutdown(Shutdown::Write);

@@ -460,7 +460,7 @@ Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, n
 
 Still open in Phase 1: the unsandboxed-agent detection above, a device install from the host, and the whole run on an M2 Mac.
 
-Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` only so far; plain HTTP forwarding (system OCSP checks on port 80), Kerberos or mTLS to the identity proxy, the signature format, `vm`, `run` and `doctor` are still to come. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
+Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` and forwards plain HTTP requests (system OCSP checks on port 80); Kerberos or mTLS to the identity proxy, the signature format, `vm`, `run` and `doctor` are still to come. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
 
 ## Setup instructions (Phase 1 prototype)
 

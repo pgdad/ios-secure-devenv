@@ -37,21 +37,28 @@ steps:
 - request: CONNECT ocsp.apple.com:8443 HTTP/1.1
   expect: {status: 403}
 - request: GET http://claude.ai/ HTTP/1.1
-  expect: {status: 405}
+  expect: {status: 403}
 - request: CONNECT 1.2.3.4:443 HTTP/1.1
   expect: {status: 403}
 - request: CONNECT github.example-bank.com:443 HTTP/1.0
   expect: {status: 200, via: 'proxy github.example-bank.com:443'}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: claude.ai, port: 443, decision: allow, route: proxy, reason: ok}
-- {event: close, id: 1, bytesUp: 5, bytesDown: 25}
-- {event: connect, id: 2, client: 127.0.0.1, host: ocsp.apple.com, port: 80, decision: allow, route: direct, reason: ok}
-- {event: close, id: 2, bytesUp: 5, bytesDown: 30}
-- {event: connect, id: 3, client: 127.0.0.1, host: pastebin.com, port: 443, decision: deny, route: '', reason: host}
-- {event: connect, id: 4, client: 127.0.0.1, host: claude.ai, port: 80, decision: deny, route: '', reason: port}
-- {event: connect, id: 5, client: 127.0.0.1, host: ocsp.apple.com, port: 8443, decision: deny, route: '', reason: port}
-- {event: connect, id: 6, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: method}
-- {event: connect, id: 7, client: 127.0.0.1, host: 1.2.3.4, port: 443, decision: deny, route: '', reason: host}
-- {event: connect, id: 8, client: 127.0.0.1, host: github.example-bank.com, port: 443, decision: allow, route: proxy,
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
   reason: ok}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 25}
+- {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
+  reason: ok}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 30}
+- {event: connect, id: 3, client: 127.0.0.1, method: CONNECT, host: pastebin.com, port: 443, decision: deny, route: '',
+  reason: host}
+- {event: connect, id: 4, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 80, decision: deny, route: '',
+  reason: port}
+- {event: connect, id: 5, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 8443, decision: deny,
+  route: '', reason: port}
+- {event: connect, id: 6, client: 127.0.0.1, method: GET, host: claude.ai, port: 80, decision: deny, route: '',
+  reason: port}
+- {event: connect, id: 7, client: 127.0.0.1, method: CONNECT, host: 1.2.3.4, port: 443, decision: deny, route: '',
+  reason: host}
+- {event: connect, id: 8, client: 127.0.0.1, method: CONNECT, host: github.example-bank.com, port: 443, decision: allow,
+  route: proxy, reason: ok}
 - {event: close, id: 8, bytesUp: 5, bytesDown: 39}

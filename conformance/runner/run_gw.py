@@ -27,7 +27,7 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 BIN = os.path.abspath(os.environ["DEVFENCE_BIN"])
 KEYS = {"listening": ["time", "event", "address", "policy", "upstream"],
-        "connect": ["time", "event", "id", "client", "host", "port", "decision", "route", "reason"],
+        "connect": ["time", "event", "id", "client", "method", "host", "port", "decision", "route", "reason"],
         "close": ["time", "event", "id", "bytesUp", "bytesDown"]}
 PING = b"ping\n"
 
@@ -157,11 +157,29 @@ def run_case(case):
                     elif "fill" in step:
                         payload = b"X" * step["fill"]
                     else:
-                        payload = f"{step['request']}\r\nHost: ignored.example\r\n\r\n".encode()
+                        headers = step.get("headers", ["Host: ignored.example"])
+                        payload = "".join(line + "\r\n" for line in [step["request"], *headers]).encode() + b"\r\n"
                     if step.get("early"):
                         payload += PING
                     if payload:
                         client.sendall(payload)
+                    if expect["status"] == "forwarded":
+                        # the origin echoes every line it received, so the answer shows the forwarded head
+                        client.sendall(PING)
+                        label = f"origin {expect['origin']} ".encode()
+                        want = b"".join(label + line.encode() + b"\r\n" for line in expect["received"]) + label + PING
+                        got = b""
+                        while len(got) < len(want):
+                            chunk = client.recv(4096)
+                            if not chunk:
+                                break
+                            got += chunk
+                        if got != want:
+                            problems.append(f"{where}: the origin received {got!r}, expected {want!r}")
+                        client.shutdown(socket.SHUT_WR)
+                        if client.recv(4096):
+                            problems.append(f"{where}: unexpected bytes after the answer")
+                        continue
                     try:
                         head, rest = read_head(client)
                     except ConnectionResetError:

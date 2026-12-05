@@ -37,6 +37,8 @@ steps:
 - request: CONNECT crl.apple.com:80 HTTP/1.1
   expect: {status: 200, via: 'origin crl.apple.com:80'}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: ocsp.apple.com, port: 80, decision: deny, route: '', reason: host}
-- {event: connect, id: 2, client: 127.0.0.1, host: crl.apple.com, port: 80, decision: allow, route: direct, reason: ok}
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 80, decision: deny, route: '',
+  reason: host}
+- {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: crl.apple.com, port: 80, decision: allow, route: direct,
+  reason: ok}
 - {event: close, id: 2, bytesUp: 5, bytesDown: 29}

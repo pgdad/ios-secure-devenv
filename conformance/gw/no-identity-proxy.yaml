@@ -27,6 +27,8 @@ steps:
 - request: CONNECT claude.ai:8443 HTTP/1.1
   expect: {status: 403}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: claude.ai, port: 443, decision: allow, route: direct, reason: ok}
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: direct,
+  reason: ok}
 - {event: close, id: 1, bytesUp: 5, bytesDown: 26}
-- {event: connect, id: 2, client: 127.0.0.1, host: claude.ai, port: 8443, decision: deny, route: '', reason: port}
+- {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 8443, decision: deny, route: '',
+  reason: port}

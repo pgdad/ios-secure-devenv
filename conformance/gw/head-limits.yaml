@@ -31,6 +31,6 @@ steps:
 - raw: ''
   expect: {status: 408}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 2, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: timeout}
-- {event: connect, id: 3, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: timeout}
+- {event: connect, id: 1, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 2, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: timeout}
+- {event: connect, id: 3, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: timeout}

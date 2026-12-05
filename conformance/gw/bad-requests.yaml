@@ -49,15 +49,15 @@ steps:
 - request: connect claude.ai:443 HTTP/1.1
   expect: {status: 405}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 2, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 3, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 4, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 5, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 6, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 7, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 8, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 9, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 10, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 11, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: bad-request}
-- {event: connect, id: 12, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: method}
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 2, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 3, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 4, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 5, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 6, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 7, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 8, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 9, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 10, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 11, client: 127.0.0.1, method: CONNECT, host: '', port: 0, decision: deny, route: '', reason: bad-request}
+- {event: connect, id: 12, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: method}

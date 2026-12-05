@@ -27,5 +27,6 @@ steps:
 - request: CONNECT claude.ai:443 HTTP/1.1
   expect: {status: 200, via: 'proxy claude.ai:443'}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: claude.ai, port: 443, decision: allow, route: proxy, reason: ok}
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
+  reason: ok}
 - {event: close, id: 1, bytesUp: 5, bytesDown: 25}

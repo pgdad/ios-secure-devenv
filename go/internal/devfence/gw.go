@@ -231,8 +231,15 @@ func readHead(conn net.Conn, timeout time.Duration) (head, rest []byte, err erro
 	}
 }
 
+// firstLine gives the parts of a head's first line, or nothing when it holds a byte
+// outside 0x20 to 0x7E.
 func firstLine(head []byte) []string {
 	line, _, _ := bytes.Cut(head, []byte("\r\n"))
+	for _, c := range line {
+		if c < 0x20 || c > 0x7e {
+			return nil
+		}
+	}
 	return strings.Split(string(line), " ")
 }
 
@@ -252,13 +259,49 @@ func closeWrite(c net.Conn) {
 	}
 }
 
+var forwardMethods = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true}
+
+var droppedHeaders = map[string]bool{"host": true, "connection": true, "proxy-connection": true, "proxy-authorization": true, "keep-alive": true}
+
+func asciiLower(b []byte) string {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		if c >= 'A' && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		out[i] = c
+	}
+	return string(out)
+}
+
+// forwardHead builds the head sent to the target of a forward. ok is false when a
+// header line is malformed.
+func forwardHead(head []byte, requestLine, hostHeader string) ([]byte, bool) {
+	lines := bytes.Split(head[:len(head)-4], []byte("\r\n"))
+	var b bytes.Buffer
+	b.WriteString(requestLine + "\r\nHost: " + hostHeader + "\r\n")
+	for _, line := range lines[1:] {
+		colon := bytes.IndexByte(line, ':')
+		if colon < 1 || bytes.ContainsAny(line, "\r\n") {
+			return nil, false
+		}
+		if droppedHeaders[asciiLower(line[:colon])] {
+			continue
+		}
+		b.Write(line)
+		b.WriteString("\r\n")
+	}
+	b.WriteString("Connection: close\r\n\r\n")
+	return b.Bytes(), true
+}
+
 func (g *gateway) handle(id int64, client net.Conn) {
 	defer client.Close()
 	clientIP := client.RemoteAddr().(*net.TCPAddr).IP
-	host, port, route := "", int64(0), ""
+	method, host, port, route := "", "", int64(0), ""
 	finish := func(decision, reason string, status int) {
-		g.log("connect", field{"id", id}, field{"client", clientIP.String()}, field{"host", host}, field{"port", port},
-			field{"decision", decision}, field{"route", route}, field{"reason", reason})
+		g.log("connect", field{"id", id}, field{"client", clientIP.String()}, field{"method", method}, field{"host", host},
+			field{"port", port}, field{"decision", decision}, field{"route", route}, field{"reason", reason})
 		if status != 0 {
 			fmt.Fprintf(client, "HTTP/1.1 %d %s\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", status, statusText[status])
 		}
@@ -281,18 +324,53 @@ func (g *gateway) handle(id int64, client net.Conn) {
 		finish("deny", "bad-request", 400)
 		return
 	}
-	if parts[0] != "CONNECT" {
+	forward := forwardMethods[parts[0]]
+	if parts[0] != "CONNECT" && !forward {
 		finish("deny", "method", 405)
 		return
 	}
-	rawHost, rawPort, ok := cutLast(parts[1], ":")
+	method = parts[0]
+	var rawHost, rawPort, path string
+	ok := false
+	if forward {
+		var rest string
+		if rest, ok = strings.CutPrefix(parts[1], "http://"); ok {
+			end := strings.IndexAny(rest, "/?")
+			if end < 0 {
+				end = len(rest)
+			}
+			path = rest[end:]
+			if !strings.HasPrefix(path, "/") {
+				path = "/" + path
+			}
+			var hasPort bool
+			if rawHost, rawPort, hasPort = cutLast(rest[:end], ":"); !hasPort {
+				rawPort = "80"
+			}
+		}
+	} else {
+		rawHost, rawPort, ok = cutLast(parts[1], ":")
+	}
 	portNumber, portOK := parsePort(rawPort, false)
 	if !ok || !validGatewayHost(rawHost) || !portOK {
 		finish("deny", "bad-request", 400)
 		return
 	}
-	host, port = strings.ToLower(rawHost), int64(portNumber)
-	target := host + ":" + rawPort
+	lowerHost := strings.ToLower(rawHost)
+	target := lowerHost + ":" + rawPort
+	if forward {
+		hostHeader := target
+		if portNumber == 80 {
+			hostHeader = lowerHost
+		}
+		newHead, ok := forwardHead(head, method+" "+path+" "+parts[2], hostHeader)
+		if !ok {
+			finish("deny", "bad-request", 400)
+			return
+		}
+		head = newHead
+	}
+	host, port = lowerHost, int64(portNumber)
 	if g.via[host] {
 		if port != 443 {
 			finish("deny", "port", 403)
@@ -353,7 +431,14 @@ func (g *gateway) handle(id int64, client net.Conn) {
 		}
 	}
 	finish("allow", "ok", 0)
-	if _, err := io.WriteString(client, "HTTP/1.1 200 Connection established\r\n\r\n"); err != nil {
+	// A forward sends its new head to the target; a tunnel answers the client.
+	var err2 error
+	if forward {
+		_, err2 = server.Write(head)
+	} else {
+		_, err2 = io.WriteString(client, "HTTP/1.1 200 Connection established\r\n\r\n")
+	}
+	if err2 != nil {
 		g.log("close", field{"id", id}, field{"bytesUp", int64(0)}, field{"bytesDown", int64(0)})
 		return
 	}

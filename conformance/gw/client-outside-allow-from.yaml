@@ -27,4 +27,4 @@ steps:
 - request: CONNECT claude.ai:443 HTTP/1.1
   expect: {status: closed}
 log:
-- {event: connect, id: 1, client: 127.0.0.1, host: '', port: 0, decision: deny, route: '', reason: client}
+- {event: connect, id: 1, client: 127.0.0.1, method: '', host: '', port: 0, decision: deny, route: '', reason: client}
