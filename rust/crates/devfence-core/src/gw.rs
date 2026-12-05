@@ -26,7 +26,7 @@ const USAGE: &str = "usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
               [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
               [--upstream-cert <pem> --upstream-key <pem>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
-              [--no-verify-signature] <file>
+              (--trusted-keys <file> | --no-verify-signature) <file>
 ";
 
 struct GwOptions {
@@ -93,7 +93,8 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             | "--upstream-auth-helper"
             | "--upstream-ca"
             | "--upstream-cert"
-            | "--upstream-key" => {
+            | "--upstream-key"
+            | "--trusted-keys" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -122,6 +123,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
                     }
                     match a {
                         "--policy-dir" => o.policy_dir = value,
+                        "--trusted-keys" => o.trusted_keys = value,
                         "--now" => o.now = value,
                         "--format" => o.format = value,
                         "--listen" => listen = value,
@@ -148,6 +150,9 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
     }
     if o.given.contains("--now") && !valid_date(&o.now) {
         return Err("--now must be a date, YYYY-MM-DD".into());
+    }
+    if o.given.contains("--trusted-keys") == o.no_verify {
+        return Err("exactly one of --trusted-keys and --no-verify-signature is needed".into());
     }
     if !o.given.contains("--listen") {
         return Err("--listen is needed".into());

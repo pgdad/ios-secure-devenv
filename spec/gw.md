@@ -17,7 +17,7 @@ devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
             [--upstream-auth-helper <path>]
             [--upstream-ca <pem>] [--upstream-cert <pem> --upstream-key <pem>]
             [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
-            [--no-verify-signature] <file>
+            (--trusted-keys <file> | --no-verify-signature) <file>
 ```
 
 - `<file>` is a policy. It is evaluated exactly as by `policy validate`, with the same

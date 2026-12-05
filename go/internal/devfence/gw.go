@@ -31,7 +31,7 @@ const gwUsage = `usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
               [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
               [--upstream-cert <pem> --upstream-key <pem>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
-              [--no-verify-signature] <file>
+              (--trusted-keys <file> | --no-verify-signature) <file>
 `
 
 type gwOptions struct {
@@ -80,7 +80,7 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 	o := &g.policy
 	var listen, allowFrom, headTimeout string
 	single := map[string]*string{
-		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format,
+		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format, "--trusted-keys": &o.trustedKeys,
 		"--listen": &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
 		"--upstream-auth-helper": &g.helper, "--upstream-ca": &g.upstreamCA, "--upstream-cert": &g.upstreamCert, "--upstream-key": &g.upstreamKey,
 	}
@@ -130,6 +130,9 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 	}
 	if o.given["--now"] && !validDate(o.now) {
 		return nil, errors.New("--now must be a date, YYYY-MM-DD")
+	}
+	if o.given["--trusted-keys"] == o.noVerify {
+		return nil, errors.New("exactly one of --trusted-keys and --no-verify-signature is needed")
 	}
 	if !o.given["--listen"] {
 		return nil, errors.New("--listen is needed")

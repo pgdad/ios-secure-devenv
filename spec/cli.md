@@ -7,10 +7,10 @@ far: the policy commands here and the gateway in `gw.md`.
 
 ```text
 devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
-                         [--no-verify-signature] <file>
+                         (--trusted-keys <file> | --no-verify-signature) <file>
 devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
                          [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
-                         [--no-verify-signature]
+                         (--trusted-keys <file> | --no-verify-signature)
                          [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
 devfence gw              see gw.md
@@ -19,6 +19,8 @@ devfence version
 
 - `--policy-dir` is where baselines named in `extends` are looked up. Default: the folder
   of `<file>`.
+- Exactly one of `--trusted-keys` and `--no-verify-signature` is needed; neither or both
+  is a usage error. See Signature in `policy.md`.
 - `--now` fixes the current date for expiry checks. Default: today, UTC.
 - `policy render` validates first; on any error it writes nothing to stdout. Warnings are
   reported as for `validate`.
@@ -103,4 +105,5 @@ The pointer column fixes where each diagnostic points; `i` is the index of the e
 | `DF-S001` | Signature file missing | empty |
 | `DF-S002` | Signature invalid | empty |
 | `DF-S003` | `--no-verify-signature` used on a production policy | empty |
+| `DF-S004` | Trusted keys file unreadable or invalid; `policy` is the empty string | empty |
 | `DF-W001` | Direct egress entry expired and was dropped (warning) | `/egress/direct/i` |

@@ -1,0 +1,9 @@
+id: gw-usage-no-signature-flag
+feature: gw-connect
+args: [gw, --listen, '127.0.0.1:0', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect: {exit: 2}

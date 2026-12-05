@@ -104,7 +104,8 @@ are used by sibling processes, never nested.
 
 1. Read the file (`exit 5` when unreadable), parse it (`DF-P002`), check it against the
    schema (`DF-P001`, one per distinct failing location). Any error stops here.
-2. Signature checks (`DF-S` codes).
+2. Signature checks (`DF-S` codes) for this file; a baseline's signature is checked in
+   step 3, once the baseline has passed the schema.
 3. With `extends`: load the baseline. `DF-P010`, `DF-P012`, `DF-P013`, or a `DF-P002` or
    `DF-P001` in the baseline (reported with the baseline's name) stop here.
 4. **Own checks** on the baseline: `DF-P022`, `DF-P023`, `DF-P031`, `DF-P032`, `DF-P034`,
@@ -133,11 +134,47 @@ Details that fix the result:
 
 ## Signature
 
-A policy `p.yaml` is signed by a detached signature `p.yaml.sig`. `policy validate` and
-`policy render` refuse a missing (`DF-S001`) or invalid (`DF-S002`) signature unless
-`--no-verify-signature` is given, which is accepted only when the policy's
-`metadata.environment` is `development` (`DF-S003`). The signature format is decided in
-Phase 3; until then every signature that is present is reported as `DF-S002`.
+A policy `p.yaml` is signed by a detached signature in `p.yaml.sig`, next to it. Every
+command that reads a policy needs exactly one of two flags:
+
+- `--trusted-keys <file>`: verify the signature of the policy and, for an overlay, of its
+  baseline (`<baseline>.yaml.sig` in the policy folder). Each file is signed on its own.
+- `--no-verify-signature`: verify nothing. Accepted only when the `metadata.environment`
+  of the policy named on the command line is `development` (`DF-S003`).
+
+**What is signed.** The Ed25519 signature (RFC 8032) is over the 19 bytes
+`devfence-policy-v1` plus a line feed, followed by the exact bytes of the policy file.
+
+**Signature file.** Exactly three lines, each ended by one line feed, and nothing else:
+
+```text
+devfence-signature-v1
+key: <key id>
+signature: <base64>
+```
+
+The key id matches `[a-z0-9][a-z0-9-]{0,62}`. The signature is the 64 bytes in standard
+base64 with padding: 88 characters, canonical (unused bits zero).
+
+**Trusted keys file.** One key per line: `<key id> <base64>`, separated by one space,
+where the base64 is the 32 byte public key (44 characters, canonical). Empty lines and
+lines that start with `#` are skipped. Lines end with a line feed. A line of any other
+shape, or a key id that appears twice, makes the whole file invalid.
+
+**Diagnostics.**
+
+- `DF-S004`: the trusted keys file cannot be read or is invalid. No signature is checked.
+- `DF-S001`: the signature file does not exist.
+- `DF-S002`: the signature file has another shape, names a key id that is not in the
+  trusted keys, or the signature does not verify.
+
+`DF-S001` and `DF-S002` carry the name of the policy they are about; a baseline's
+signature is checked once the baseline has passed the schema. A signature error does not
+stop the other checks.
+
+A signature says who approved these bytes. It does not say they are the newest: replacing
+a policy with an older signed one is not detected. `tools/sign-policy.sh` signs with
+`openssl`; any Ed25519 signer that produces this file works.
 
 ## No credentials
 

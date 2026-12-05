@@ -17,3 +17,7 @@ features:
     spec: [gw.md, cli.md]
     rust: done
     go: done
+  - id: policy-signature
+    spec: [policy.md, cli.md]
+    rust: done
+    go: done

@@ -1,0 +1,22 @@
+id: signature-file-empty
+feature: policy-signature
+args: [policy, validate, --format, json, --trusted-keys, keys/trusted, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production}
+
+      '}
+  policies/p.yaml.sig: {$raw: ''}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S002, policy: p, pointer: ''}

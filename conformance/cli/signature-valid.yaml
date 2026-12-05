@@ -1,0 +1,28 @@
+id: signature-valid
+feature: policy-signature
+note: A production policy signed by a trusted key. The trusted keys file has a comment and an empty line.
+args: [policy, validate, --format, json, --trusted-keys, keys/trusted, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production}
+
+      '}
+  policies/p.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: fK+jWUuS89AupRHEzd4jOOWp+CRL4hEyJ65VNL1cdclVOM4bm9hieQBqcnim/hR/iFTc9c/AC/lG7yytTZ2mDQ==
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+expect:
+  exit: 0
+  diagnostics: []

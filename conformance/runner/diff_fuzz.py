@@ -23,6 +23,7 @@ PATHS = [f"{S}/app", f"{S}/app/Config", f"{S}/app/Config/Secrets.xcconfig", f"{S
          "~/.claude/x", "/private/var/tmp", "/Applications/Xcode.app", "~/a \"q\"\\b", "relative/path", "/a/../b"]
 TOOLS = ["WebFetch", "WebSearch", "Bash(curl:*)", "Bash(git push:*)", "bad tool"]
 DATES = ["2027-06-30", "2026-06-30", "2026-12-05", "2026-02-30", "2028-02-29", "2027-13-01", "tomorrow"]
+KEYS = str(pathlib.Path(__file__).resolve().parents[1] / "keys" / "trusted-keys")
 TARGETS = ["nono-agent", "nono-test", "claude", "gw", "vm", "pf"]
 
 
@@ -252,7 +253,7 @@ def main():
                 (pdir / "p.yaml").write_text(json.dumps(top, indent=1))
                 if maybe(rng, 0.05):
                     (pdir / "p.yaml.sig").write_text("sig")
-            common = ["--format", "json", "--now", "2026-12-05"] + ([] if maybe(rng, 0.08) else ["--no-verify-signature"])
+            common = ["--format", "json", "--now", "2026-12-05"] + (["--trusted-keys", KEYS] if maybe(rng, 0.08) else ["--no-verify-signature"])
             commands = [["policy", "validate", *common, "policies/p.yaml"]]
             for target in TARGETS:
                 extra = ["--vm-net", "10.1.2.0/29", "--host-ip", "10.1.2.1"] if target == "pf" else []

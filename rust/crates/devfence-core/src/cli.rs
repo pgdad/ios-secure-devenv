@@ -3,6 +3,7 @@
 use crate::policy::{valid_date, Checker, Doc, Effective};
 use crate::render;
 use crate::schema::schema_failures;
+use crate::signature::{check_signature, load_trusted_keys};
 use crate::value::{parse_yaml, quote_json, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -19,9 +20,9 @@ pub(crate) const EXIT_IO: i32 = 5;
 const SCHEMA: &str = include_str!("../../../../spec/policy.schema.json");
 
 const USAGE: &str = "usage:
-  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] [--no-verify-signature] <file>
+  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
   devfence policy render --target nono-agent|nono-test|claude|gw|vm|pf [--policy-dir <dir>] [--now <YYYY-MM-DD>]
-                         [--format text|json] [--no-verify-signature] [--guest-home <path>]
+                         [--format text|json] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
   devfence gw ... (see spec/gw.md)
   devfence version
@@ -46,6 +47,7 @@ pub(crate) struct Options {
     pub(crate) host_ip: String,
     pub(crate) iface: String,
     pub(crate) no_verify: bool,
+    pub(crate) trusted_keys: String,
     pub(crate) given: BTreeSet<String>,
 }
 
@@ -134,7 +136,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         match a {
             "--no-verify-signature" => o.no_verify = true,
             "--policy-dir" | "--now" | "--format" | "--target" | "--guest-home" | "--vm-net"
-            | "--host-ip" | "--interface" => {
+            | "--host-ip" | "--interface" | "--trusted-keys" => {
                 if i + 1 >= rest.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -149,6 +151,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
                 let value = rest[i].clone();
                 match a {
                     "--policy-dir" => o.policy_dir = value,
+                    "--trusted-keys" => o.trusted_keys = value,
                     "--now" => o.now = value,
                     "--format" => o.format = value,
                     "--target" => o.target = value,
@@ -172,6 +175,9 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     }
     if o.given.contains("--now") && !valid_date(&o.now) {
         return Err("--now must be a date, YYYY-MM-DD".into());
+    }
+    if o.given.contains("--trusted-keys") == o.no_verify {
+        return Err("exactly one of --trusted-keys and --no-verify-signature is needed".into());
     }
     if !valid_home(&o.guest_home) {
         return Err("--guest-home must be an absolute path".into());
@@ -260,32 +266,28 @@ pub(crate) fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>
     let Some(top) = load_doc(c, &schema, &data, "") else {
         return Ok(None);
     };
-    if o.no_verify {
-        if top.env != "development" {
-            c.add(
+    if o.no_verify && top.env != "development" {
+        c.add(
+            "error",
+            "DF-S003",
+            &top.name,
+            "",
+            "--no-verify-signature is only allowed for development policies",
+        );
+    }
+    let mut keys = None;
+    if !o.no_verify {
+        keys = load_trusted_keys(&o.trusted_keys);
+        match &keys {
+            Some(keys) => check_signature(c, &top.name, Path::new(&o.file), &data, keys),
+            None => c.add(
                 "error",
-                "DF-S003",
-                &top.name,
+                "DF-S004",
                 "",
-                "--no-verify-signature is only allowed for development policies",
-            );
+                "",
+                "the trusted keys file cannot be read or is invalid",
+            ),
         }
-    } else if !Path::new(&format!("{}.sig", o.file)).exists() {
-        c.add(
-            "error",
-            "DF-S001",
-            &top.name,
-            "",
-            "signature file is missing",
-        );
-    } else {
-        c.add(
-            "error",
-            "DF-S002",
-            &top.name,
-            "",
-            "signature verification is not available yet",
-        );
     }
     let mut baseline: Option<Doc> = None;
     if let Some(name) = top.extends.first() {
@@ -300,9 +302,13 @@ pub(crate) fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>
             );
             return Ok(None);
         };
+        let base_path = Path::new(&o.policy_dir).join(format!("{name}.yaml"));
         let Some(base) = load_doc(c, &schema, &base_data, name) else {
             return Ok(None);
         };
+        if let Some(keys) = &keys {
+            check_signature(c, &base.name, &base_path, &base_data, keys);
+        }
         let mut stop = false;
         if &base.name != name {
             c.add(

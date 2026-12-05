@@ -1,0 +1,38 @@
+id: signature-of-another-file
+feature: policy-signature
+note: The baseline's valid signature does not pass for the overlay.
+args: [policy, validate, --format, json, --trusted-keys, keys/trusted, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production, extends: [base]}
+
+      '}
+  policies/p.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: GNX4xcy3DTBQTuhV8XGX/FWXeDLaC46I0M80/Zeh7OpWdEiaykFIWfHbWbjlCtIQ6wasinJ9joLmeQGmnyqFCg==
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+  policies/base.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: base, environment: production}\n\
+      egress:\n  viaProxy: [{host: github.example-bank.com}]\n"}
+  policies/base.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: GNX4xcy3DTBQTuhV8XGX/FWXeDLaC46I0M80/Zeh7OpWdEiaykFIWfHbWbjlCtIQ6wasinJ9joLmeQGmnyqFCg==
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S002, policy: p, pointer: ''}

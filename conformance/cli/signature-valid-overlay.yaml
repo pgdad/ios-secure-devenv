@@ -1,0 +1,37 @@
+id: signature-valid-overlay
+feature: policy-signature
+note: An overlay and its baseline are each signed on their own.
+args: [policy, validate, --format, json, --trusted-keys, keys/trusted, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production, extends: [base]}
+
+      '}
+  policies/p.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: R4DY8iHlrJSDNs5+cTyISDuwHxZv0YOM+eCQr930cXJk6DCitxwcU8sRNtjPrV+IixO9pdIvsGwKWlgX2/JPDQ==
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+  policies/base.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: base, environment: production}\n\
+      egress:\n  viaProxy: [{host: github.example-bank.com}]\n"}
+  policies/base.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: GNX4xcy3DTBQTuhV8XGX/FWXeDLaC46I0M80/Zeh7OpWdEiaykFIWfHbWbjlCtIQ6wasinJ9joLmeQGmnyqFCg==
+
+      '}
+expect:
+  exit: 0
+  diagnostics: []

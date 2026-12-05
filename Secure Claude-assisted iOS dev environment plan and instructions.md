@@ -196,7 +196,7 @@ The baseline also holds what overlays cannot touch: `constraints` (`forbidSubscr
 - **Subscription is fenced in.** `provider: subscription` is an error outside a development environment or under a baseline with `forbidSubscription: true`; a Bedrock policy cannot list an Anthropic or Claude host.
 - **Two sandbox profiles.** One policy renders an `agent` profile and a wider `test` profile for Simulator runs; rules carry a `scope`. The agent profile never gets socket or signal grants.
 - **No credentials in the policy.** The schema has no field for a secret; proxy auth material comes from the host keychain or Kerberos ticket at gateway start-up.
-- **Signed.** `devfence` refuses an unsigned or altered policy; skipping the check is allowed for development policies only. The signature format is decided in Phase 3.
+- **Signed.** `devfence` refuses an unsigned or altered policy; skipping the check is allowed for development policies only. The signature is a detached Ed25519 signature checked against a trusted keys file (`spec/policy.md`).
 
 ### What each part compiles to
 
@@ -460,7 +460,7 @@ Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, n
 
 Still open in Phase 1: the unsandboxed-agent detection above, a device install from the host, and the whole run on an M2 Mac.
 
-Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` and forwards plain HTTP requests (system OCSP checks on port 80), and gets a Kerberos or keychain credential for the identity proxy from a helper program (`gateway/helpers`; the Kerberos helper is untested against a real KDC). It speaks TLS to an `https://` identity proxy and offers a client certificate for auth type `mtls`, from PEM files; a key that stays in the keychain is not supported yet. The signature format, `vm`, `run` and `doctor` are still to come. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
+Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` and forwards plain HTTP requests (system OCSP checks on port 80), and gets a Kerberos or keychain credential for the identity proxy from a helper program (`gateway/helpers`; the Kerberos helper is untested against a real KDC). It speaks TLS to an `https://` identity proxy and offers a client certificate for auth type `mtls`, from PEM files; a key that stays in the keychain is not supported yet. Policies carry a detached Ed25519 signature (`<policy>.sig`, format in `spec/policy.md`, made by `tools/sign-policy.sh`) that every command verifies against `--trusted-keys`; rollback to an older signed policy is not detected. Still to come: `vm`, `run` and `doctor`. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
 
 ## Setup instructions (Phase 1 prototype)
 

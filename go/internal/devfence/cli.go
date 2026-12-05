@@ -30,6 +30,7 @@ const (
 
 type options struct {
 	command, file, policyDir, now, format, target string
+	trustedKeys                                   string
 	guestHome, vmNet, hostIP, iface               string
 	noVerify                                      bool
 	given                                         map[string]bool
@@ -69,7 +70,7 @@ func parseArgs(args []string) (*options, error) {
 	}
 	o := &options{command: args[1], format: "text", guestHome: "/Users/dev", iface: "bridge100", given: map[string]bool{}}
 	values := map[string]*string{
-		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format, "--target": &o.target,
+		"--policy-dir": &o.policyDir, "--now": &o.now, "--trusted-keys": &o.trustedKeys, "--format": &o.format, "--target": &o.target,
 		"--guest-home": &o.guestHome, "--vm-net": &o.vmNet, "--host-ip": &o.hostIP, "--interface": &o.iface,
 	}
 	renderOnly := map[string]bool{"--target": true, "--guest-home": true, "--vm-net": true, "--host-ip": true, "--interface": true}
@@ -109,6 +110,9 @@ func parseArgs(args []string) (*options, error) {
 	if o.given["--now"] && !validDate(o.now) {
 		return nil, errors.New("--now must be a date, YYYY-MM-DD")
 	}
+	if o.given["--trusted-keys"] == o.noVerify {
+		return nil, errors.New("exactly one of --trusted-keys and --no-verify-signature is needed")
+	}
 	if !homePattern.MatchString(o.guestHome) {
 		return nil, errors.New("--guest-home must be an absolute path")
 	}
@@ -136,9 +140,9 @@ func parseArgs(args []string) (*options, error) {
 }
 
 const usage = `usage:
-  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] [--no-verify-signature] <file>
+  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
   devfence policy render --target nono-agent|nono-test|claude|gw|vm|pf [--policy-dir <dir>] [--now <YYYY-MM-DD>]
-                         [--format text|json] [--no-verify-signature] [--guest-home <path>]
+                         [--format text|json] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
   devfence gw ... (see spec/gw.md)
   devfence version
@@ -186,10 +190,14 @@ func (c *checker) evaluate(o *options) (*effective, error) {
 		if top.Env != "development" {
 			c.add("error", "DF-S003", top.Name, "", "--no-verify-signature is only allowed for development policies")
 		}
-	} else if _, err := os.Stat(o.file + ".sig"); errors.Is(err, fs.ErrNotExist) {
-		c.add("error", "DF-S001", top.Name, "", "signature file is missing")
-	} else {
-		c.add("error", "DF-S002", top.Name, "", "signature verification is not available yet")
+	}
+	var keys map[string][]byte
+	if !o.noVerify {
+		if keys, ok = loadTrustedKeys(o.trustedKeys); !ok {
+			c.add("error", "DF-S004", "", "", "the trusted keys file cannot be read or is invalid")
+		} else {
+			c.checkSignature(top.Name, o.file, data, keys)
+		}
 	}
 	base, overlay := top, (*doc)(nil)
 	if len(top.Extends) > 0 {
@@ -202,6 +210,9 @@ func (c *checker) evaluate(o *options) (*effective, error) {
 		}
 		if base, ok = c.loadDoc(schema, baseData, name); !ok {
 			return nil, nil
+		}
+		if keys != nil {
+			c.checkSignature(base.Name, filepath.Join(o.policyDir, name+".yaml"), baseData, keys)
 		}
 		stop := false
 		if base.Name != name {
