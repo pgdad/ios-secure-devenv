@@ -1,0 +1,76 @@
+# ios-secure-devenv
+
+A locked-down environment for Claude-assisted iOS development: Claude Code and herdr run
+inside a Tart macOS VM whose only network path is a host-side gateway, and every agent
+process is confined by the nono sandbox.
+
+The design, threat model, phased plan and setup steps are in
+[the plan](Secure%20Claude-assisted%20iOS%20dev%20environment%20plan%20and%20instructions.md).
+
+**Status: Phase 1 prototype.** The scripts here build the stack by hand on one Mac. The
+`devfence` tool that will replace them (policy compiler, gateway, VM control, in Rust and Go)
+is not written yet. Host names for the final product are placeholders.
+
+## Layers
+
+| Layer | What it does | Where |
+| --- | --- | --- |
+| Tart VM with Softnet | Default-deny egress; the guest can reach only the gateway port on the host | `guest/run-vm.sh` |
+| Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
+| Gateway | Allow-list proxy; stand-in tinyproxy for now | `gateway/` |
+| nono profiles | `bank-claude` for the agent (edit, build); `bank-dev` for Simulator tests | `guest/dev/`, `guest/final/` |
+| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest | `guest/dev/` |
+| Managed settings | Provider lock, permission deny rules, managed hooks only | `guest/dev/`, `guest/final/` |
+
+## Development and final variants
+
+While this tooling is being built, the agent in the VM signs in with a Claude subscription
+(`guest/dev/`). The final product allows Bedrock only (`guest/final/`), and
+`just check-final` fails if anything in the final files could allow a subscription or an
+API key.
+
+## Requirements
+
+An Apple silicon Mac with Tart, Softnet, tinyproxy, `jq`, `just` and Xcode. See step 1 of
+the plan; `host-admin-steps.sh` holds the steps that need a password.
+
+## Use (development phase)
+
+One-time, after creating the `ios-dev` VM and its `admin` user (plan steps 2 and 3):
+
+```sh
+# in the guest, as admin: dev user, Xcode, nono, herdr, Claude Code
+zsh guest/prepare-guest.sh
+# on the host: install profiles, launchers and settings into the guest
+zsh guest/provision-dev.sh --with-token   # token from .env.dev; see the plan, "Signing in"
+```
+
+Each session, on the host:
+
+```sh
+just up          # start the VM, load the pf anchor (asks for your password), run the gateway
+```
+
+Then, in the guest as `dev`, from `~/work` or a VM share:
+
+```sh
+claude-safe                  # the agent, sandboxed
+devfence-test <scheme>       # Simulator tests, under the wider profile
+```
+
+## Checks
+
+```sh
+just check-final      # final files are Bedrock only
+just check-profiles   # the agent profile is a subset of the developer profile
+just pf-status        # pf rules and counters (sudo)
+```
+
+## Secrets
+
+`.env.dev` holds the development token and is git-ignored. Never commit it, and never share
+the repository root into a VM while it exists.
+
+## Licence
+
+[Apache-2.0](LICENSE).

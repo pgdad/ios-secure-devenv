@@ -9,7 +9,7 @@ bad() { echo "FAIL: $*" >&2; fail=1 }
 targets=("$ROOT"/guest/final/* "$ROOT"/gateway/final/*(N))
 [[ -d $ROOT/guest/final ]] || { echo "guest/final missing" >&2; exit 1; }
 
-pattern='anthropic\.com|claude\.ai|claude\.com|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|forceLoginMethod|forceLoginOrgUUID|setup-token|claude-token|"anthropic"|DEVFENCE_USE_TOKEN|\.credentials\.json|/login'
+pattern='anthropic\.com|claude\.ai|claude\.com|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|forceLoginMethod|forceLoginOrgUUID|setup-token|claude-token|"anthropic"|DEVFENCE_USE_TOKEN|DEVFENCE_NO_TOKEN|\.credentials\.json|/login'
 if grep -nEi "$pattern" "${targets[@]}"; then bad "subscription or API-key reference in final files"; fi
 
 ms="$ROOT/guest/final/managed-settings.bank.json"
