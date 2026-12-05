@@ -1,0 +1,35 @@
+id: host-listed-twice
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: ocsp.apple.com}
+      - {host: claude.ai}
+      direct:
+      - host: ocsp.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+      - host: crl.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+      - host: crl.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P022, policy: p, pointer: /egress/direct/0/host}
+  - {severity: error, code: DF-P022, policy: p, pointer: /egress/direct/2/host}
+  - {severity: error, code: DF-P022, policy: p, pointer: /egress/viaProxy/2/host}

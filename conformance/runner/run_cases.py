@@ -42,12 +42,15 @@ def check(where, result, expect, stdout=None):
     problems = []
     if result.returncode != expect["exit"]:
         problems.append(f"exit {result.returncode}, expected {expect['exit']}")
-    try:
-        got = diagnostics(result.stderr)
-        if got != expect["diagnostics"]:
-            problems.append(f"diagnostics {got}, expected {expect['diagnostics']}")
-    except ValueError as error:
-        problems.append(f"stderr is not diagnostic JSON lines: {error}: {result.stderr.decode()[:300]}")
+    if "diagnostics" in expect:
+        try:
+            got = diagnostics(result.stderr)
+            if got != expect["diagnostics"]:
+                problems.append(f"diagnostics {got}, expected {expect['diagnostics']}")
+        except ValueError as error:
+            problems.append(f"stderr is not diagnostic JSON lines: {error}: {result.stderr.decode()[:300]}")
+    elif expect["exit"] != 0 and not result.stderr:
+        problems.append("an error exit needs a message on stderr")
     if stdout is not None and result.stdout != stdout:
         problems.append("stdout differs from the expected file")
     elif stdout is None and result.stdout:
@@ -64,12 +67,17 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
         for name, content in case["files"].items():
             target = pathlib.Path(tmp, name)
             target.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(content, dict) and set(content) == {"$example"}:
+            if isinstance(content, dict) and set(content) == {"$raw"}:
+                target.write_text(content["$raw"])
+            elif isinstance(content, dict) and set(content) == {"$example"}:
                 target.write_text(examples[content["$example"]])
             else:
                 target.write_text(json.dumps(content, indent=2) + "\n")   # JSON is YAML
-        args = case["args"][:2] + ["--format", "json"] + case["args"][2:]
-        check(f"cli/{case['id']}", run(args, tmp), case["expect"])
+        args = case["args"]
+        if args[:1] == ["policy"] and "--format" not in args:
+            args = args[:2] + ["--format", "json"] + args[2:]
+        stdout = case["expect"].get("stdout")
+        check(f"cli/{case['id']}", run(args, tmp), case["expect"], stdout.encode() if stdout is not None else None)
 
 for folder in sorted(p for p in (ROOT / "conformance/render").iterdir() if p.is_dir()):
     case = yaml.safe_load((folder / "case.yaml").read_text())

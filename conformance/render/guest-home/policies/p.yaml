@@ -1,0 +1,10 @@
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: p
+  environment: development
+filesystem:
+  rules:
+    - { path: ~/proj, kind: dir, access: rw }
+    - { path: '~/proj/a "b" \c.txt', kind: file, access: ro }
+    - { path: ~/proj/vendor, kind: dir, access: ro, scope: agent }

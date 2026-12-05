@@ -1,0 +1,10 @@
+id: render-refused
+feature: policy-render
+note: An invalid policy renders nothing, for every target.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, "2026-12-05"]
+pfArgs: [--vm-net, 192.168.64.0/24, --host-ip, 192.168.64.1]
+expect:
+  exit: 3
+  diagnostics:
+    - { severity: error, code: DF-P040, policy: p, pointer: "/agents/claude/provider" }

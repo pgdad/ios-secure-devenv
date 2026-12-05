@@ -1,0 +1,30 @@
+id: overlay-anthropic-host-under-bedrock-baseline
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    egress:
+      viaProxy:
+      - {host: bedrock-runtime.us-east-1.amazonaws.com}
+      direct:
+      - host: api.anthropic.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    agents:
+      claude: {provider: bedrock, model: us.anthropic.model-a}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P050, policy: base, pointer: /egress/direct/0/host}

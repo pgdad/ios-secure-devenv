@@ -1,0 +1,13 @@
+id: minimal
+feature: policy-render
+note: >-
+  No egress, no agents, no shares. The network is blocked, the provider defaults to
+  Bedrock, and the gateway and VM outputs are empty. A read-write folder inside a
+  read-only one is a plain grant. ~/data/in repeats its parent's access and ~/scratch
+  repeats the default, so both are dropped.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, "2026-12-05"]
+pfArgs: [--vm-net, 192.168.64.0/24, --host-ip, 192.168.64.1]
+expect:
+  exit: 0
+  diagnostics: []

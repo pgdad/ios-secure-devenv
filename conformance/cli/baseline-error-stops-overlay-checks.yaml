@@ -1,0 +1,27 @@
+id: baseline-error-stops-overlay-checks
+feature: policy-validate-semantics
+note: The overlay's own DF-P020 is not reported while its baseline is invalid.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: claude.ai}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    egress:
+      viaProxy:
+      - {host: pastebin.com}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P022, policy: base, pointer: /egress/viaProxy/1/host}

@@ -1,0 +1,19 @@
+id: baseline-name-mismatch
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: other, environment: development}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P013, policy: p, pointer: /metadata/extends/0}

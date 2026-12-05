@@ -1,0 +1,33 @@
+id: overlay-direct-changes-expiry
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    egress:
+      direct:
+      - host: ocsp.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    egress:
+      direct:
+      - host: ocsp.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2029-01-01'
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P021, policy: p, pointer: /egress/direct/0}

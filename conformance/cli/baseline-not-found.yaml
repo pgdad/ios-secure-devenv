@@ -1,0 +1,15 @@
+id: baseline-not-found
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [missing]
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P010, policy: p, pointer: /metadata/extends/0}

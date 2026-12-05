@@ -1,0 +1,13 @@
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: p
+  environment: development
+filesystem:
+  rules:
+    - { path: ~/notes.txt, kind: file, access: ro }
+    - { path: ~/data, kind: dir, access: ro }
+    - { path: ~/data/out, kind: dir, access: rw }
+    - { path: ~/data/in, kind: dir, access: ro }
+    - { path: ~/tool.cfg, kind: file, access: rw }
+    - { path: ~/scratch, kind: dir, access: none }

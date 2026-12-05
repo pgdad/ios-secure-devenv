@@ -1,0 +1,15 @@
+id: extends-empty-list-is-a-baseline
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: []
+    constraints: {forbidSubscription: false}
+expect:
+  exit: 0
+  diagnostics: []

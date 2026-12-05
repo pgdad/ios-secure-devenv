@@ -1,0 +1,29 @@
+id: overlay-share-wider-or-unknown
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    filesystem:
+      shares:
+      - {name: app, mode: rw}
+      - {name: specs, mode: ro}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    filesystem:
+      shares:
+      - {name: specs, mode: rw, hostPath: ~/dev/specs}
+      - {name: extra, mode: ro, hostPath: ~/dev/extra}
+      - {name: app, mode: ro, hostPath: ~/dev/app}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P033, policy: p, pointer: /filesystem/shares/0}
+  - {severity: error, code: DF-P033, policy: p, pointer: /filesystem/shares/1}

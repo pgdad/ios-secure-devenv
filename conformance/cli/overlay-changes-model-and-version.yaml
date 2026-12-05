@@ -1,0 +1,28 @@
+id: overlay-changes-model-and-version
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    egress:
+      viaProxy:
+      - {host: bedrock-runtime.us-east-1.amazonaws.com}
+      - {host: github.example-bank.com}
+    agents:
+      claude: {provider: bedrock, model: us.anthropic.model-a}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    agents:
+      claude: {provider: bedrock, model: us.anthropic.model-b, minimumVersion: 2.2.0}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P043, policy: p, pointer: /agents/claude/minimumVersion}
+  - {severity: error, code: DF-P043, policy: p, pointer: /agents/claude/model}

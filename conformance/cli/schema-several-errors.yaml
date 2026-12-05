@@ -1,0 +1,23 @@
+id: schema-several-errors
+feature: policy-validate-schema
+note: Every failing location is reported once, sorted by pointer. The policy name is taken from the file even when
+  it is invalid.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: Bad Name, environment: development}
+    egress:
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 80]
+        reason: Certificate revocation checks
+        approvedBy: x
+        expires: '2027-06-30'
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P001, policy: Bad Name, pointer: /egress/direct/0/approvedBy}
+  - {severity: error, code: DF-P001, policy: Bad Name, pointer: /egress/direct/0/ports}
+  - {severity: error, code: DF-P001, policy: Bad Name, pointer: /metadata/name}

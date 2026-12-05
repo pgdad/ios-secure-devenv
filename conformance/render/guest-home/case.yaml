@@ -1,0 +1,12 @@
+id: guest-home
+feature: policy-render
+note: >-
+  Home-relative read-only paths inside a read-write folder become write denials with the
+  guest home from --guest-home, and quotes and backslashes are escaped. The vendor rule
+  is for the agent only, so the test profile has no denial for it.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, "2026-12-05", --guest-home, /Users/alice]
+pfArgs: [--vm-net, 192.168.64.0/24, --host-ip, 192.168.64.1]
+expect:
+  exit: 0
+  diagnostics: []

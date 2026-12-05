@@ -1,0 +1,25 @@
+id: expires-today-is-still-valid
+feature: policy-validate-semantics
+note: An entry is dropped only when its date is before the current date.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      direct:
+      - host: ocsp.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2026-12-05'
+      - host: crl.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2026-12-04'
+expect:
+  exit: 0
+  diagnostics:
+  - {severity: warning, code: DF-W001, policy: p, pointer: /egress/direct/1}

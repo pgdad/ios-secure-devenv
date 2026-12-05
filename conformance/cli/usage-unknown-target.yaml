@@ -1,0 +1,9 @@
+id: usage-unknown-target
+feature: policy-render
+args: [policy, render, --target, nono, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect: {exit: 2}

@@ -1,0 +1,17 @@
+id: bedrock-without-model
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: bedrock-runtime.us-east-1.amazonaws.com}
+    agents:
+      claude: {provider: bedrock}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P044, policy: p, pointer: /agents/claude}

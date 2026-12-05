@@ -1,0 +1,7 @@
+id: version
+feature: policy-validate-semantics
+args: [version]
+files: {}
+expect: {exit: 0, stdout: 'devfence 0.1.0
+
+    '}

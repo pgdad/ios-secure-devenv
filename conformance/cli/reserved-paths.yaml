@@ -1,0 +1,21 @@
+id: reserved-paths
+feature: policy-validate-semantics
+note: ~/.sshx only shares a prefix with ~/.ssh and is allowed.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      rules:
+      - {path: ~/.ssh/config, kind: file, access: ro}
+      - {path: ~/.claude, kind: dir, access: rw}
+      - {path: /private/var/tmp/build, kind: dir, access: rw}
+      - {path: ~/.sshx, kind: dir, access: ro}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P038, policy: p, pointer: /filesystem/rules/0/path}
+  - {severity: error, code: DF-P038, policy: p, pointer: /filesystem/rules/1/path}
+  - {severity: error, code: DF-P038, policy: p, pointer: /filesystem/rules/2/path}

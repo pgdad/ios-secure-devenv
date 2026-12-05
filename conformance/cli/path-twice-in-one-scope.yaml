@@ -1,0 +1,19 @@
+id: path-twice-in-one-scope
+feature: policy-validate-semantics
+note: The same path in the agent scope and in the test scope is allowed.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      rules:
+      - {path: ~/work, kind: dir, access: rw}
+      - {path: ~/work, kind: dir, access: ro, scope: agent}
+      - {path: ~/data, kind: dir, access: ro, scope: agent}
+      - {path: ~/data, kind: dir, access: rw, scope: test}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P032, policy: p, pointer: /filesystem/rules/1/path}

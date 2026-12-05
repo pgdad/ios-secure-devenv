@@ -1,0 +1,18 @@
+id: grant-below-denied-folder
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      rules:
+      - {path: /Volumes/My Shared Files/app, kind: dir, access: rw}
+      - {path: /Volumes/My Shared Files/app/Config, kind: dir, access: none}
+      - {path: /Volumes/My Shared Files/app/Config/Dev.xcconfig, kind: file, access: ro}
+      - {path: /Volumes/My Shared Files/app/Config/Secrets.xcconfig, kind: file, access: none}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P037, policy: p, pointer: /filesystem/rules/2/access}

@@ -1,0 +1,7 @@
+{
+  "shares": [],
+  "tartArgs": [
+    "--net-softnet-block=0.0.0.0/0",
+    "--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22"
+  ]
+}

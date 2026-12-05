@@ -1,0 +1,18 @@
+id: yaml-yes-is-a-string
+feature: policy-validate-schema
+note: Only true and false are booleans; yes is a string and fails the schema.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: development}
+
+      testRunner: {simulator: yes}
+
+      '}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P001, policy: p, pointer: /testRunner/simulator}

@@ -1,0 +1,25 @@
+id: overlay-share-without-hostpath
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    filesystem:
+      shares:
+      - {name: app, mode: rw}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    filesystem:
+      shares:
+      - {name: app, mode: rw}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P035, policy: p, pointer: /filesystem/shares/0}

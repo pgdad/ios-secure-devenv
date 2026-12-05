@@ -1,0 +1,27 @@
+id: overlay-rule-in-test-scope-only
+feature: policy-validate-semantics
+note: The baseline grants the path to the test profile only; an overlay rule for all scopes would also give it to
+  the agent.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    filesystem:
+      rules:
+      - {path: ~/Library/Caches, kind: dir, access: rw, scope: test}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    filesystem:
+      rules:
+      - {path: ~/Library/Caches, kind: dir, access: rw}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P030, policy: p, pointer: /filesystem/rules/0/access}

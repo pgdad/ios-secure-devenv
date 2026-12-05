@@ -1,0 +1,21 @@
+id: baseline-fails-schema
+feature: policy-validate-semantics
+note: A problem in the baseline is reported with the baseline's name.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    surprise: true
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P001, policy: base, pointer: ''}

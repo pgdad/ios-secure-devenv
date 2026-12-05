@@ -1,0 +1,25 @@
+id: expires-is-not-a-real-date
+feature: policy-validate-semantics
+note: 30 February does not exist; 29 February 2028 does.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      direct:
+      - host: ocsp.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2026-02-30'
+      - host: crl.apple.com
+        ports: [443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2028-02-29'
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P023, policy: p, pointer: /egress/direct/0/expires}

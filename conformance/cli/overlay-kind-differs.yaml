@@ -1,0 +1,25 @@
+id: overlay-kind-differs
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    filesystem:
+      rules:
+      - {path: ~/work/item, kind: dir, access: rw}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    filesystem:
+      rules:
+      - {path: ~/work/item, kind: file, access: ro}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P036, policy: p, pointer: /filesystem/rules/0/kind}

@@ -1,0 +1,10 @@
+id: yaml-tab-character
+feature: policy-validate-schema
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: p, environment: development}\n\
+      testRunner:\n\tsimulator: true\n"}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P002, policy: '', pointer: ''}

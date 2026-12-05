@@ -1,0 +1,9 @@
+id: usage-unknown-flag
+feature: policy-validate-semantics
+args: [policy, validate, --frobnicate, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect: {exit: 2}

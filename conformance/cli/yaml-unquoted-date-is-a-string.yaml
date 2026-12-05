@@ -1,0 +1,11 @@
+id: yaml-unquoted-date-is-a-string
+feature: policy-validate-semantics
+note: A plain scalar that is not null, a boolean or an integer is a string, so an unquoted date works.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: p, environment: development}\n\
+      egress:\n  direct:\n    - {host: ocsp.apple.com, ports: [443], reason: Certificate revocation checks, approvedBy:\
+      \ SEC-1, expires: 2027-06-30}\n"}
+expect:
+  exit: 0
+  diagnostics: []

@@ -1,0 +1,23 @@
+id: yaml-two-documents
+feature: policy-validate-schema
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: development}
+
+      ---
+
+      apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: development}
+
+      '}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P002, policy: '', pointer: ''}

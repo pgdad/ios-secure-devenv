@@ -1,0 +1,12 @@
+id: signature-required-in-development-too
+feature: policy-validate-semantics
+args: [policy, validate, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S001, policy: p, pointer: ''}

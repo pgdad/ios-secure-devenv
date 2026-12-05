@@ -1,0 +1,20 @@
+id: overlay-turns-off-simulator
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    testRunner: {simulator: true}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    testRunner: {simulator: false}
+expect:
+  exit: 0
+  diagnostics: []

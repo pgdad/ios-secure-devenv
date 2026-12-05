@@ -1,0 +1,10 @@
+apiVersion: devfence/v1
+kind: Policy
+metadata:
+  name: p
+  environment: development
+constraints:
+  forbidSubscription: true
+agents:
+  claude:
+    provider: subscription

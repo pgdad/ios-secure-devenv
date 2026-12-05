@@ -1,0 +1,12 @@
+id: no-verify-refused-for-production
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: production}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S003, policy: p, pointer: ''}

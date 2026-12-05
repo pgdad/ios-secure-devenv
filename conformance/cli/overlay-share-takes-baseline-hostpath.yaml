@@ -1,0 +1,24 @@
+id: overlay-share-takes-baseline-hostpath
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    filesystem:
+      shares:
+      - {name: app, mode: rw, hostPath: ~/dev/app}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    filesystem:
+      shares:
+      - {name: app, mode: ro}
+expect:
+  exit: 0
+  diagnostics: []

@@ -1,0 +1,27 @@
+id: overlay-drops-denied-tool
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    agents:
+      claude:
+        provider: subscription
+        denyTools: [WebFetch, WebSearch]
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    agents:
+      claude:
+        provider: subscription
+        denyTools: [WebFetch]
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P042, policy: p, pointer: /agents/claude/denyTools}

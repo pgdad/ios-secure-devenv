@@ -1,0 +1,16 @@
+id: share-name-twice
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      shares:
+      - {name: app, mode: rw}
+      - {name: app, mode: ro}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P034, policy: p, pointer: /filesystem/shares/1/name}

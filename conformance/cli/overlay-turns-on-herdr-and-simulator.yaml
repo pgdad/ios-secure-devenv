@@ -1,0 +1,24 @@
+id: overlay-turns-on-herdr-and-simulator
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    testRunner: {simulator: false}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    agents:
+      herdr: {enabled: true}
+    testRunner: {simulator: true}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P045, policy: p, pointer: /agents/herdr/enabled}
+  - {severity: error, code: DF-P045, policy: p, pointer: /testRunner/simulator}

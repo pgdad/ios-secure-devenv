@@ -1,0 +1,28 @@
+id: overlay-removes-bedrock-host
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    egress:
+      viaProxy:
+      - {host: bedrock-runtime.us-east-1.amazonaws.com}
+      - {host: github.example-bank.com}
+    agents:
+      claude: {provider: bedrock, model: us.anthropic.model-a}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    egress:
+      viaProxy:
+      - {host: github.example-bank.com}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P046, policy: p, pointer: /egress/viaProxy}

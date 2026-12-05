@@ -1,0 +1,17 @@
+id: render-vm-baseline-share-without-hostpath
+feature: policy-render
+note: A baseline may leave hostPath out, so validate accepts it; rendering the VM target needs it.
+args: [policy, render, --target, vm, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      shares:
+      - {name: app, mode: rw, hostPath: ~/dev/app}
+      - {name: specs, mode: ro}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P035, policy: p, pointer: /filesystem/shares/1}

@@ -92,20 +92,31 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
         continue
     target = args[-1]
     files = {}
+    raw = set()
     for name, content in (case.get("files") or {}).items():
+        if isinstance(content, dict) and set(content) == {"$raw"}:
+            raw.add(name)
+            continue
         if isinstance(content, dict) and set(content) == {"$example"}:
             if content["$example"] not in examples:
                 bad(where, f"unknown example {content['$example']}")
                 continue
             content = examples[content["$example"]]
         files[name] = content
-    if target not in files:
+    expect = case.get("expect") or {}
+    if set(expect) - {"exit", "diagnostics", "stdout"} or not isinstance(expect.get("exit"), int):
+        bad(where, "expect needs exit, and may have diagnostics and stdout")
+        continue
+    if expect["exit"] in (2, 5) or args[0] == "version":
+        if "diagnostics" in expect:
+            bad(where, "usage, I/O and version cases have no diagnostics")
+        continue
+    if target not in files and target not in raw:
         bad(where, f"last argument {target} is not in files")
         continue
-    expect = case.get("expect") or {}
     diagnostics = expect.get("diagnostics")
-    if not isinstance(expect.get("exit"), int) or not isinstance(diagnostics, list):
-        bad(where, "expect needs exit and diagnostics")
+    if not isinstance(diagnostics, list):
+        bad(where, "expect needs diagnostics")
         continue
     for d in diagnostics:
         if set(d) != {"severity", "code", "policy", "pointer"}:
@@ -120,16 +131,17 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
     if has_error != (expect["exit"] in (3, 4)):
         bad(where, "exit code does not fit the diagnostics")
 
-    schema_pointers = {d["pointer"] for d in diagnostics if d["code"] == "DF-P001"}
+    expected_schema = {(d["policy"], d["pointer"]) for d in diagnostics if d["code"] == "DF-P001"}
+    found_schema = set()
     for name, content in files.items():
-        errors = {pointer(e) for e in validator.iter_errors(content)}
-        if name == target and schema_pointers:
-            if len(diagnostics) != len(schema_pointers):
-                bad(where, "a schema case may expect only DF-P001")
-            if errors != schema_pointers:
-                bad(where, f"schema errors at {sorted(errors)}, case expects {sorted(schema_pointers)}")
-        elif errors:
-            bad(where, f"{name} fails the schema at {sorted(errors)}")
+        policy_name = ""
+        if isinstance(content, dict) and isinstance(content.get("metadata"), dict) and isinstance(content["metadata"].get("name"), str):
+            policy_name = content["metadata"]["name"]
+        found_schema |= {(policy_name, pointer(e)) for e in validator.iter_errors(content)}
+    if expected_schema and len(diagnostics) != len(expected_schema):
+        bad(where, "a schema case may expect only DF-P001")
+    if not raw and found_schema != expected_schema:
+        bad(where, f"schema errors at {sorted(found_schema)}, case expects {sorted(expected_schema)}")
 
 TARGETS = {"nono-agent.json", "nono-test.json", "claude.json", "gw.json", "vm.json", "pf.conf"}
 render_count = 0
@@ -154,6 +166,10 @@ for folder in sorted(p for p in (ROOT / "conformance/render").iterdir() if p.is_
     for d in (case.get("expect") or {}).get("diagnostics", []):
         if set(d) != {"severity", "code", "policy", "pointer"} or d.get("code") not in known_codes:
             bad(where, f"bad diagnostic {d}")
+    if (case.get("expect") or {}).get("exit") != 0:
+        if (folder / "expected").exists():
+            bad(where, "a case that fails must not have expected/")
+        continue
     found = {p.name for p in (folder / "expected").iterdir()}
     if found != TARGETS:
         bad(where, f"expected/ must hold exactly {sorted(TARGETS)}")
