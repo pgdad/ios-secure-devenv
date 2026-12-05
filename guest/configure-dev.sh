@@ -33,14 +33,14 @@ for d in .config .claude work Library/Developer/Xcode/DerivedData; do
 done
 sudo -u dev -H mkdir -p -m 700 /Users/dev/.config/devfence
 
-echo "== 3/4 development token (optional; only when staged with --with-token)"
+echo "== 3/4 development token (staged with --with-token; an installed one is kept)"
 if [[ -s "$HERE/claude-token" ]]; then
   sudo install -o dev -g staff -m 600 "$HERE/claude-token" /Users/dev/.config/devfence/claude-token
 else
-  echo "no token staged; sign in with /login inside claude-safe"
+  sudo test -s /Users/dev/.config/devfence/claude-token && echo "keeping the installed token" || echo "no token; run provision-dev.sh --with-token, or /login inside claude-safe"
 fi
 
-# Skip the first-run wizard; sign in explicitly with /login inside claude-safe.
+# Skip the first-run wizard; sign-in comes from the token (or /login).
 sudo -u dev -H /bin/zsh -c '
   set -e; umask 077
   f=$HOME/.claude/.claude.json

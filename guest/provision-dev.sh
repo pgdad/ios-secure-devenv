@@ -1,9 +1,9 @@
 #!/bin/zsh
 # DEVELOPMENT phase only. Run on the HOST in a terminal.
 # Copies the development guest files into the VM and runs configure-dev.sh there
-# (asks for the guest admin password). Subscription sign-in is done with /login
-# inside claude-safe. Pass --with-token to also install the setup token from
-# .env.dev (never printed, never passed as an argument).
+# (asks for the guest admin password). Pass --with-token to install or replace the
+# subscription token from .env.dev (never printed, never passed as an argument);
+# without it an already installed token is kept.
 set -euo pipefail
 
 ROOT="${0:A:h:h}"

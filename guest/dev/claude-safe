@@ -1,6 +1,7 @@
 #!/bin/zsh
 # /usr/local/bin/claude-safe (DEVELOPMENT phase only; root-owned, mode 755)
-# Subscription sign-in: run /login inside the session. Never part of the final product.
+# Subscription sign-in with a token file the agent cannot read; /login is the fallback.
+# Never part of the final product.
 set -eu
 
 # The working directory becomes writable for the agent, so only allow project folders.
@@ -10,9 +11,11 @@ case "$(pwd -P)/" in
 esac
 
 export CLAUDE_CONFIG_DIR="$HOME/.claude"
-# A token in the environment overrides /login, so it is used only on request.
-if [[ "${DEVFENCE_USE_TOKEN:-}" == 1 ]]; then
-  CLAUDE_CODE_OAUTH_TOKEN="$(<"$HOME/.config/devfence/claude-token")"
+# The token is the default when installed; it overrides a /login session.
+# DEVFENCE_NO_TOKEN=1 skips it.
+token_file="$HOME/.config/devfence/claude-token"
+if [[ "${DEVFENCE_NO_TOKEN:-}" != 1 && -s "$token_file" ]]; then
+  CLAUDE_CODE_OAUTH_TOKEN="$(<"$token_file")"
   export CLAUDE_CODE_OAUTH_TOKEN
 fi
 exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/bank-claude.json \

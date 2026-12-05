@@ -421,7 +421,7 @@ Where this section and the setup instructions differ, this section applies in th
 | Area | Final product | Development phase |
 | --- | --- | --- |
 | Provider | Bedrock through the proxy | Claude subscription |
-| Credentials in the guest | Bank LLM gateway or short-lived STS | Subscription sign-in with `/login`; optionally a setup token |
+| Credentials in the guest | Bank LLM gateway or short-lived STS | A subscription token in a file the agent cannot read; `/login` as the fallback |
 | Model egress (nono `allow_domain`, gateway allow-list) | Bedrock endpoint | `api.anthropic.com`, `platform.claude.com`, `claude.ai` |
 | Managed settings | `allowedProviders: ["bedrock"]` | `allowedProviders: ["anthropic"]`, `forceLoginMethod: "claudeai"` |
 | Managed `env` | Bedrock variables | No Bedrock variables |
@@ -431,12 +431,14 @@ Everything else stays as designed: default-deny egress, the host gateway, nono, 
 
 ### Signing in
 
-Run `claude-safe`, then `/login`. Claude Code prints a URL; open it in the host's browser and paste the code back. The sign-in needs `claude.ai` and `platform.claude.com` from the guest; the browser steps run on the host.
+The default is a subscription token, because it needs neither the Keychain nor a credentials file the agent can read.
 
-- **Use `/login` rather than a token.** On 5 Dec 2026 an account's `setup-token` credentials worked for `claude -p` but every interactive request failed with "Credit balance is too low" (API error 400). The cause is not established; sign-in is the first thing to try instead.
-- **Where the login is stored.** The Keychain is denied to the agent, so Claude Code falls back to `~/.claude/.credentials.json` (mode 600) ([authentication](https://code.claude.com/docs/en/authentication.md)); this was confirmed on 5 Dec 2026 and nothing is written to the Keychain. The agent profile must allow `~/.claude`, so the agent can read that file (tested: it can). The egress allow-list limits where it can be sent; log out to revoke it.
-- **A token overrides `/login`.** `claude-safe` therefore exports the optional token only when `DEVFENCE_USE_TOKEN=1` is set.
-- **If a token is used:** `claude setup-token` creates a one-year token (Pro, Max, Ultra, Team or Enterprise). On the host it lives in `.env.dev` at the repository root, mode 600 and listed in `.gitignore`. Never commit it or put it in a policy file, managed settings, a VM share or a guest image, and do not share this repository's root folder into a VM while `.env.dev` exists. `guest/provision-dev.sh --with-token` copies it to `~dev/.config/devfence/claude-token`.
+- **Create it** with `claude setup-token` on the host (Pro, Max, Ultra, Team or Enterprise; valid one year) and put it in `.env.dev` at the repository root as `CLAUDE_CODE_OAUTH_TOKEN=...`, mode 600. The file is listed in `.gitignore`. Never commit the token or put it in a policy file, managed settings, a VM share or a guest image, and do not share this repository's root folder into a VM while `.env.dev` exists.
+- **Install it** with `guest/provision-dev.sh --with-token`, which copies it to `~dev/.config/devfence/claude-token` (mode 600) without printing it. The agent profile denies that folder.
+- **Use.** `claude-safe` exports the token whenever that file exists; the token overrides any `/login` session. Set `DEVFENCE_NO_TOKEN=1` to skip it.
+- **Tested 5 Dec 2026:** with the `/login` credentials removed, `claude-safe -p` and an interactive session both answer; no `~/.claude/.credentials.json` is created and nothing is written to the Keychain.
+- **History.** Two earlier tokens from the same account worked for `claude -p` but failed every interactive request with "Credit balance is too low" (API error 400). The cause was not established; a newly issued token works.
+- **Fallback: `/login`.** Without a token, run `claude-safe`, then `/login`, open the printed URL in the host's browser and paste the code back. It needs `claude.ai` and `platform.claude.com` from the guest. The Keychain is denied, so Claude Code stores the login in `~/.claude/.credentials.json` (mode 600) ([authentication](https://code.claude.com/docs/en/authentication.md)), which the agent can read because its profile must allow `~/.claude`. Prefer the token for that reason.
 
 ### Network
 
@@ -455,20 +457,20 @@ During development the guest allow-list is `api.anthropic.com`, `platform.claude
 
 - **Step 6:** install `guest/dev/managed-settings.dev.json`.
 - **Step 7:** `guest/provision-dev.sh` installs, all root-owned: `bank-claude.json` and `bank-dev.json` in `/Library/DevFence/profiles/`; `claude-safe` and `devfence-test` in `/usr/local/bin/`, which only run from `~/work` or a VM share; and the hosts daemon that keeps `gateway.devfence` and the allowed API names pointing at the gateway.
-- **Step 8:** `claude-safe -p "say hello"` and an interactive `claude-safe` session both answer through the subscription; `devfence-test <scheme>` passes.
+- **Step 8:** `claude-safe -p "say hello"` and an interactive `claude-safe` session both answer through the subscription token; `devfence-test <scheme>` passes.
 
 ### To confirm in Phase 1
 
-- `/login` credentials survive a VM restart. (`/login` inside nono, interactive sessions and `claude -p` all work as of 5 Dec 2026.)
-- Commands the agent runs cannot read the login: the file is readable to the agent (see above), so decide whether that is acceptable for development, and make sure the final product has no such file.
+- The token is hidden from commands the agent runs (`CLAUDE_CODE_SUBPROCESS_ENV_SCRUB`); it showed as hidden on 5 Dec 2026, re-check after Claude Code updates.
+- `/status` shows the subscription, not API billing, for token sessions.
 
 ### Development host status (5 Dec 2026)
 
 The development Mac (M5 Max, macOS 27.2.1) has Tart 2.42.0, Softnet 0.26.0 (SUID root), Xcode 27.2 with the iOS 27.2 Simulator runtime, Go 1.27.4 and the rest of the host tooling installed. Tart and Softnet now install from `openai/tools/tart` and `openai/tools/softnet`; the `cirruslabs/cli` formulae named in step 1 have moved.
 
-Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app.
+Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription token sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app.
 
-Still open in Phase 1: the host pf anchor (step 5), herdr panes through `claude-safe`, the unsandboxed-agent detection above, a device install from the host, `/login` surviving a VM restart, and the whole run on an M2 Mac.
+Still open in Phase 1: the host pf anchor (step 5), herdr panes through `claude-safe`, the unsandboxed-agent detection above, a device install from the host, and the whole run on an M2 Mac.
 
 ## Setup instructions (Phase 1 prototype)
 
