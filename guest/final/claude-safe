@@ -7,5 +7,7 @@ case "$(pwd -P)/" in
   *) echo "claude-safe: run from inside ~/work or a VM share" >&2; exit 1 ;;
 esac
 export CLAUDE_CONFIG_DIR="$HOME/.claude"
+# In a herdr pane, tell herdr this pane runs Claude (no hook: the agent must not reach herdr's socket).
+[[ "${HERDR_ENV:-}" == 1 ]] && export HERDR_AGENT=claude
 exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/bank-claude.json \
   --allow-cwd --audit-integrity -- /usr/local/bin/claude "$@"

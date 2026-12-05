@@ -145,7 +145,7 @@ So each process tree gets exactly one sandbox layer, chosen at its entry point.
    - A root launchd daemon in the guest that lists `claude` processes owned by `dev` whose parent is not nono, and alerts or kills them. macOS has no public API to ask whether a process is sandboxed (`sandbox_check` is private), so the check goes by process ancestry.
 6. **GUI apps are outside all of this.** Apps launched from the Dock or Finder, Xcode above all, run unsandboxed, and Xcode build-phase scripts run with them. Accept it for people and rely on the VM boundary; for the strictest teams, use a headless VM reached only over SSH with `xcodebuild` and no Xcode window.
 
-Add these to the step 8 checks: as `dev`, `nono run --profile <a wider profile> -- curl -sS https://example.com` still fails; a plain `curl` and a plain `claude` reach nothing outside the allow-list; and `xcodebuild test` under `bank-claude` fails while `devfence-test` passes.
+Add these to the step 8 checks: as `dev`, `nono run --profile <a wider profile> -- curl -sS https://example.com` still fails; a plain `curl` and a plain `claude` reach nothing outside the allow-list; `xcodebuild test` under `bank-claude` fails while `devfence-test` passes; and herdr's socket cannot be reached from inside `claude-safe`.
 
 ## Policy and config model
 
@@ -468,9 +468,9 @@ During development the guest allow-list is `api.anthropic.com`, `platform.claude
 
 The development Mac (M5 Max, macOS 27.2.1) has Tart 2.42.0, Softnet 0.26.0 (SUID root), Xcode 27.2 with the iOS 27.2 Simulator runtime, Go 1.27.4 and the rest of the host tooling installed. Tart and Softnet now install from `openai/tools/tart` and `openai/tools/softnet`; the `cirruslabs/cli` formulae named in step 1 have moved.
 
-Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription token sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app; the host pf anchor.
+Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription token sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app; the host pf anchor; herdr panes through `claude-safe`.
 
-Still open in Phase 1: herdr panes through `claude-safe`, the unsandboxed-agent detection above, a device install from the host, and the whole run on an M2 Mac.
+Still open in Phase 1: the unsandboxed-agent detection above, a device install from the host, and the whole run on an M2 Mac.
 
 ## Setup instructions (Phase 1 prototype)
 
@@ -590,19 +590,20 @@ Use the managed settings from the Bedrock section, with `sandbox.enabled` set to
 }
 ```
 
-Then a launcher that herdr uses for every agent pane, and herdr's Claude integration:
+Then a launcher that herdr uses for every agent pane:
 
 ```bash
 # /usr/local/bin/claude-safe (root-owned, mode 755)
 #!/bin/zsh
+[[ "${HERDR_ENV:-}" == 1 ]] && export HERDR_AGENT=claude
 exec nono run --profile bank-claude --audit-integrity -- claude "$@"
 ```
 
-```bash
-herdr integration install claude
-# in a herdr pane, start agents with:
-HERDR_AGENT=claude claude-safe
-```
+In a herdr pane, start agents with `claude-safe`. herdr runs outside the sandbox, as the developer's tool; only the agents in its panes are sandboxed.
+
+**Do not install herdr's Claude integration** (`herdr integration install claude`). It adds a `SessionStart` hook that reports to herdr's control socket (`~/.config/herdr/herdr.sock`). That socket can send keys to any pane and run commands in panes that are not sandboxed, so an agent that reaches it escapes nono. The agent profile does not grant it, and managed settings allow managed hooks only, which should also stop the hook (not tested separately). The `HERDR_AGENT` hint is enough for herdr to recognise the pane.
+
+Tested 5 Dec 2026 (herdr 0.9.5): a pane running `claude-safe` is listed as agent `claude`; `herdr agent prompt` delivers a prompt and the status goes `working` then `idle`; from inside the agent sandbox, `herdr pane list` and a direct connect to the socket both fail with "Operation not permitted". Without the hook herdr does not learn the Claude session id, so herdr features that depend on it are unavailable.
 
 herdr's `[terminal] default_shell` takes only an executable path, so if every pane must be sandboxed, point it at a root-owned wrapper that runs `nono run --profile bank-claude -- /bin/zsh`. Such a pane cannot then start `claude-safe` or `devfence-test`, because sandboxes do not nest.
 

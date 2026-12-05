@@ -11,6 +11,9 @@ case "$(pwd -P)/" in
 esac
 
 export CLAUDE_CONFIG_DIR="$HOME/.claude"
+# In a herdr pane, tell herdr this pane runs Claude. herdr's own Claude hook is not used:
+# it needs herdr's control socket, which the agent must never reach.
+[[ "${HERDR_ENV:-}" == 1 ]] && export HERDR_AGENT=claude
 # The token is the default when installed; it overrides a /login session.
 # DEVFENCE_NO_TOKEN=1 skips it.
 token_file="$HOME/.config/devfence/claude-token"

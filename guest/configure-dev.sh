@@ -50,8 +50,8 @@ sudo -u dev -H /bin/zsh -c '
   cat $t > $f; rm $t
 '
 
-echo "== 4/4 herdr Claude integration"
-(cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/herdr integration install claude)
+echo "== 4/4 herdr: no Claude hook (it needs herdr's control socket, which the agent must not reach)"
+(cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/herdr integration uninstall claude 2>/dev/null) || true
 
 echo "== result"
 (cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/bank-claude.json && /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/bank-dev.json)
