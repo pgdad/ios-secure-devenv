@@ -1,0 +1,13 @@
+id: gw-kerberos-without-helper
+feature: gw-connect
+note: Kerberos needs --upstream-auth-helper.
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: kerberos}
+expect: {exit: 6}

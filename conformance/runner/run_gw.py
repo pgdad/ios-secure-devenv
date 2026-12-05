@@ -8,6 +8,10 @@ For each case the harness starts a fake identity proxy and fake origin servers o
 127.0.0.1, starts `devfence gw` with --connect-to pointing at them, plays the steps as a
 client and compares the answers and the gateway's log lines (see spec/gw.md).
 
+A case with `helper` gets a credential helper whose n-th run prints `outputs[n-1].out` and
+exits with `outputs[n-1].exit`; `calls` lists the arguments of every expected run. The fake
+proxy checks the Proxy-Authorization header against `upstream.auth`.
+
 A fake answers every line it receives with "<label> <line>": the fake proxy's label is
 "proxy <host>:<port>" (the CONNECT target it was given), an origin's is "origin <host>:<port>".
 """
@@ -110,8 +114,12 @@ def run_case(case):
                 head, rest = read_head(conn)
                 words = head.split(b"\r\n")[0].decode().split(" ")
                 target = words[1] if len(words) == 3 else "?"
-                if head + b"\r\n\r\n" != f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n".encode():
-                    problems.append(f"the upstream proxy received an unexpected request: {head!r}")
+                auth = f"Proxy-Authorization: {upstream['auth']}\r\n" if "auth" in upstream else ""
+                if head + b"\r\n\r\n" != f"CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{auth}\r\n".encode():
+                    problems.append(f"the upstream proxy received an unexpected request: {head[:300]!r}")
+                if upstream.get("answer407"):
+                    conn.sendall(b"HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: Negotiate\r\nContent-Length: 0\r\n\r\n")
+                    return
                 if target in upstream.get("refuse", []):
                     conn.sendall(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
                     return
@@ -123,6 +131,18 @@ def run_case(case):
                 fakes.append(Fake(serve_proxy))
                 port = fakes[-1].port
             args += ["--connect-to", f"{upstream['address']}=127.0.0.1:{port}"]
+        helper = case.get("helper")
+        helper_dir = pathlib.Path(tmp, "helper")
+        if helper:
+            helper_dir.mkdir()
+            for n, output in enumerate(helper["outputs"], 1):
+                (helper_dir / f"out.{n}").write_bytes(output["out"].encode())
+                (helper_dir / f"exit.{n}").write_text(str(output.get("exit", 0)))
+            script = helper_dir / "run"
+            script.write_text('#!/bin/sh\nd=$(dirname "$0")\nn=$(($(cat "$d/count" 2>/dev/null || echo 0) + 1))\necho "$n" > "$d/count"\n'
+                              'echo "$*" >> "$d/args"\n[ -f "$d/out.$n" ] || exit 3\ncat "$d/out.$n"\nexit "$(cat "$d/exit.$n")"\n')
+            script.chmod(0o755)
+            args += ["--upstream-auth-helper", str(script.resolve())]
         for origin in case.get("origins", []):
             name = origin["name"]
             if origin.get("down"):
@@ -131,7 +151,7 @@ def run_case(case):
                 fakes.append(Fake(lambda conn, name=name: echo(conn, f"origin {name}")))
                 port = fakes[-1].port
             args += ["--connect-to", f"{name}={'127.0.0.1'}:{port}"]
-        gateway = subprocess.Popen([BIN, *args, case["policy"]], cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        gateway = subprocess.Popen([BIN, *args, case["policy"]], cwd=tmp, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         lines = queue.Queue()
 
         def pump():
@@ -144,7 +164,7 @@ def run_case(case):
                 first = json.loads(lines.get(timeout=10))
             except queue.Empty:
                 gateway.kill()
-                return [f"the gateway did not start: exit {gateway.wait()}, stderr {gateway.stderr.read().decode()[:300]}"]
+                return [f"the gateway did not start: exit {gateway.wait()}"]
             log.append(first)
             gw_port = int(first.get("address", ":0").rsplit(":", 1)[1])
             for number, step in enumerate(case["steps"], 1):
@@ -234,6 +254,10 @@ def run_case(case):
         finally:
             gateway.terminate()
             gateway.wait()
+            if helper:
+                calls = (helper_dir / "args").read_text().splitlines() if (helper_dir / "args").exists() else []
+                if calls != helper["calls"]:
+                    problems.append(f"helper runs {calls}, expected {helper['calls']}")
             for fake in fakes:
                 fake.close()
     for entry in log:

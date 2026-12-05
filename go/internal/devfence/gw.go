@@ -4,11 +4,14 @@ package devfence
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -24,7 +27,7 @@ const (
 
 const gwUsage = `usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
-              [--head-timeout <seconds>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
               [--no-verify-signature] <file>
 `
 
@@ -35,6 +38,7 @@ type gwOptions struct {
 	connectTo   map[string]string
 	headTimeout time.Duration
 	fixedNow    bool
+	helper      string
 }
 
 // parsePort accepts 1 to 5 digits without a leading zero; zero itself only when allowed.
@@ -74,6 +78,7 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 	single := map[string]*string{
 		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format,
 		"--listen": &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
+		"--upstream-auth-helper": &g.helper,
 	}
 	var positional []string
 	for i := 0; i < len(args); i++ {
@@ -150,6 +155,9 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 		}
 		g.headTimeout = time.Duration(n) * time.Second
 	}
+	if o.given["--upstream-auth-helper"] && !strings.HasPrefix(g.helper, "/") {
+		return nil, errors.New("--upstream-auth-helper must be an absolute path")
+	}
 	if !o.given["--policy-dir"] {
 		o.policyDir = filepath.Dir(o.file)
 	}
@@ -173,6 +181,7 @@ type gateway struct {
 	via      map[string]bool
 	direct   map[string]direct
 	upstream string // host:port, or empty
+	authType string // kerberos or basic-from-keychain when the helper is needed, else empty
 	out      io.Writer
 	mu       sync.Mutex
 }
@@ -251,6 +260,43 @@ func (g *gateway) dial(hostPort string) (net.Conn, error) {
 		address = to
 	}
 	return net.DialTimeout("tcp", address, connectTimeout)
+}
+
+const (
+	helperTimeout = 10 * time.Second
+	maxCredential = 16384
+)
+
+// validCredential checks a helper's output and returns the credential.
+func validCredential(out []byte, authType string) (string, bool) {
+	prefix := "Basic "
+	if authType == "kerberos" {
+		prefix = "Negotiate "
+	}
+	out = bytes.TrimSuffix(out, []byte("\n"))
+	if len(out) <= len(prefix) || len(out) > maxCredential || !bytes.HasPrefix(out, []byte(prefix)) {
+		return "", false
+	}
+	for _, c := range out {
+		if c < 0x20 || c > 0x7e {
+			return "", false
+		}
+	}
+	return string(out), true
+}
+
+// credential runs the helper for one upstream connection.
+func (g *gateway) credential() (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), helperTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, g.opts.helper, g.authType, g.upstream)
+	cmd.Stderr = os.Stderr
+	cmd.WaitDelay = time.Second
+	out, err := cmd.Output()
+	if err != nil {
+		return "", false
+	}
+	return validCredential(out, g.authType)
 }
 
 func closeWrite(c net.Conn) {
@@ -411,13 +457,22 @@ func (g *gateway) handle(id int64, client net.Conn) {
 		}
 		defer server.Close()
 	} else {
+		authLine := ""
+		if g.authType != "" {
+			value, ok := g.credential()
+			if !ok {
+				finish("error", "upstream-auth", 502)
+				return
+			}
+			authLine = "Proxy-Authorization: " + value + "\r\n"
+		}
 		if server, err = g.dial(g.upstream); err != nil {
 			finish("error", "upstream-unreachable", 502)
 			return
 		}
 		defer server.Close()
 		var answer []byte
-		_, err = fmt.Fprintf(server, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
+		_, err = fmt.Fprintf(server, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n", target, target, authLine)
 		if err == nil {
 			answer, late, err = readHead(server, g.opts.headTimeout)
 		}
@@ -426,7 +481,11 @@ func (g *gateway) handle(id int64, client net.Conn) {
 			return
 		}
 		if status := firstLine(answer); len(status) < 2 || len(status[1]) != 3 || status[1][0] != '2' {
-			finish("error", "upstream-refused", 502)
+			if len(status) >= 2 && status[1] == "407" {
+				finish("error", "upstream-auth", 502)
+			} else {
+				finish("error", "upstream-refused", 502)
+			}
 			return
 		}
 	}
@@ -493,10 +552,17 @@ func gwMain(args []string, stdout, stderr io.Writer) int {
 	}
 	if eff.HasProxy {
 		rest, isHTTP := strings.CutPrefix(eff.ProxyURL, "http://")
-		if !isHTTP || eff.AuthType != "none" {
+		if !isHTTP || eff.AuthType == "mtls" {
 			fmt.Fprintf(stderr, "devfence: the identity proxy needs %s with auth type %s, which is not supported yet\n",
 				strings.SplitN(eff.ProxyURL, ":", 2)[0], eff.AuthType)
 			return exitGateway
+		}
+		if eff.AuthType != "none" {
+			if info, err := os.Stat(opts.helper); opts.helper == "" || err != nil || !info.Mode().IsRegular() {
+				fmt.Fprintf(stderr, "devfence: auth type %s needs --upstream-auth-helper naming a file\n", eff.AuthType)
+				return exitGateway
+			}
+			g.authType = eff.AuthType
 		}
 		if !strings.Contains(rest, ":") {
 			rest += ":80"

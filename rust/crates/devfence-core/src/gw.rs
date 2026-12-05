@@ -11,7 +11,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::Path;
-use std::sync::{Arc, Mutex};
+use std::process::{Command, Stdio};
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 const EXIT_GATEWAY: i32 = 6;
@@ -20,7 +21,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const USAGE: &str = "usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
-              [--head-timeout <seconds>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
               [--no-verify-signature] <file>
 ";
 
@@ -31,6 +32,7 @@ struct GwOptions {
     connect_to: BTreeMap<String, String>,
     head_timeout: Duration,
     fixed_now: bool,
+    helper: String,
 }
 
 /// 1 to 5 digits without a leading zero; zero itself only when allowed.
@@ -64,16 +66,22 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
         ..Default::default()
     };
     let mut connect_to = BTreeMap::new();
-    let (mut listen, mut allow_from, mut head_timeout) =
-        (String::new(), String::new(), String::new());
+    let (mut listen, mut allow_from, mut head_timeout, mut helper) =
+        (String::new(), String::new(), String::new(), String::new());
     let mut positional = Vec::new();
     let mut i = 0;
     while i < args.len() {
         let a = args[i].as_str();
         match a {
             "--no-verify-signature" => o.no_verify = true,
-            "--connect-to" | "--policy-dir" | "--now" | "--format" | "--listen"
-            | "--allow-from" | "--head-timeout" => {
+            "--connect-to"
+            | "--policy-dir"
+            | "--now"
+            | "--format"
+            | "--listen"
+            | "--allow-from"
+            | "--head-timeout"
+            | "--upstream-auth-helper" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -106,6 +114,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
                         "--format" => o.format = value,
                         "--listen" => listen = value,
                         "--allow-from" => allow_from = value,
+                        "--upstream-auth-helper" => helper = value,
                         _ => head_timeout = value,
                     }
                 }
@@ -157,6 +166,9 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             _ => return Err("--head-timeout must be 1 to 300 seconds".into()),
         }
     }
+    if o.given.contains("--upstream-auth-helper") && !helper.starts_with('/') {
+        return Err("--upstream-auth-helper must be an absolute path".into());
+    }
     if !o.given.contains("--policy-dir") {
         o.policy_dir = match Path::new(&o.file).parent() {
             Some(p) if !p.as_os_str().is_empty() => p.to_string_lossy().into_owned(),
@@ -174,6 +186,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
         connect_to,
         head_timeout: timeout,
         fixed_now,
+        helper,
     })
 }
 
@@ -194,6 +207,8 @@ struct Gateway {
     via: BTreeSet<String>,
     direct: BTreeMap<String, Direct>,
     upstream: String,
+    /// kerberos or basic-from-keychain when the helper is needed, else empty
+    auth_type: String,
     out: Mutex<()>,
 }
 
@@ -296,6 +311,24 @@ fn forward_head(head: &[u8], request_line: &str, host_header: &str) -> Option<Ve
     Some(out)
 }
 
+const HELPER_TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_CREDENTIAL: usize = 16384;
+
+/// Checks a helper's output and returns the credential.
+fn valid_credential(out: &[u8], auth_type: &str) -> Option<String> {
+    let prefix = if auth_type == "kerberos" {
+        "Negotiate "
+    } else {
+        "Basic "
+    };
+    let out = out.strip_suffix(b"\n").unwrap_or(out);
+    let fits = out.len() > prefix.len()
+        && out.len() <= MAX_CREDENTIAL
+        && out.starts_with(prefix.as_bytes())
+        && out.iter().all(|b| (0x20..=0x7e).contains(b));
+    fits.then(|| String::from_utf8_lossy(out).into_owned())
+}
+
 fn status_text(status: u16) -> &'static str {
     match status {
         400 => "Bad Request",
@@ -369,6 +402,43 @@ impl Gateway {
         addresses
             .iter()
             .find_map(|a| TcpStream::connect_timeout(a, CONNECT_TIMEOUT).ok())
+    }
+
+    /// Runs the helper for one upstream connection.
+    fn credential(&self) -> Option<String> {
+        let mut child = Command::new(&self.opts.helper)
+            .arg(&self.auth_type)
+            .arg(&self.upstream)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .spawn()
+            .ok()?;
+        let mut stdout = child.stdout.take()?;
+        let (sender, receiver) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut out = Vec::new();
+            let _ = stdout.read_to_end(&mut out);
+            let _ = sender.send(out);
+        });
+        let deadline = Instant::now() + HELPER_TIMEOUT;
+        let out = receiver.recv_timeout(HELPER_TIMEOUT).ok();
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break Some(status),
+                Ok(None) if out.is_some() && Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break None;
+                }
+            }
+        };
+        if !status?.success() {
+            return None;
+        }
+        valid_credential(&out?, &self.auth_type)
     }
 
     fn handle(&self, id: i64, mut client: TcpStream) {
@@ -509,25 +579,38 @@ impl Gateway {
             };
             server = stream;
         } else {
+            let mut auth_line = String::new();
+            if !self.auth_type.is_empty() {
+                let Some(value) = self.credential() else {
+                    finish(&mut client, &seen, "error", "upstream-auth", 502);
+                    return;
+                };
+                auth_line = format!("Proxy-Authorization: {value}\r\n");
+            }
             let Some(stream) = self.dial(&self.upstream) else {
                 finish(&mut client, &seen, "error", "upstream-unreachable", 502);
                 return;
             };
             server = stream;
-            let request = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n\r\n");
+            let request = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{auth_line}\r\n");
             let answer = server
                 .write_all(request.as_bytes())
                 .ok()
                 .and_then(|()| read_head(&mut server, self.opts.head_timeout).ok());
-            let accepted = answer.and_then(|(head, rest)| {
-                let status = first_line(&head);
-                (status.len() >= 2 && status[1].len() == 3 && status[1].starts_with('2'))
-                    .then_some(rest)
-            });
-            match accepted {
-                Some(rest) => late = rest,
-                None => {
-                    finish(&mut client, &seen, "error", "upstream-refused", 502);
+            let status = answer
+                .as_ref()
+                .map(|(head, _)| first_line(head))
+                .and_then(|parts| parts.get(1).cloned())
+                .unwrap_or_default();
+            match answer {
+                Some((_, rest)) if status.len() == 3 && status.starts_with('2') => late = rest,
+                _ => {
+                    let reason = if status == "407" {
+                        "upstream-auth"
+                    } else {
+                        "upstream-refused"
+                    };
+                    finish(&mut client, &seen, "error", reason, 502);
                     return;
                 }
             }
@@ -592,9 +675,21 @@ pub fn main(args: &[String]) -> i32 {
         return code;
     };
     let mut upstream = String::new();
+    let mut auth_type = String::new();
     if eff.has_proxy {
         match eff.proxy_url.strip_prefix("http://") {
-            Some(rest) if eff.auth_type == "none" => {
+            Some(rest) if eff.auth_type != "mtls" => {
+                if eff.auth_type != "none" {
+                    let is_file = std::fs::metadata(&opts.helper).is_ok_and(|m| m.is_file());
+                    if opts.helper.is_empty() || !is_file {
+                        eprintln!(
+                            "devfence: auth type {} needs --upstream-auth-helper naming a file",
+                            eff.auth_type
+                        );
+                        return EXIT_GATEWAY;
+                    }
+                    auth_type = eff.auth_type.clone();
+                }
                 upstream = rest.to_string();
                 if !upstream.contains(':') {
                     upstream.push_str(":80");
@@ -630,6 +725,7 @@ pub fn main(args: &[String]) -> i32 {
             .map(|d| (d.host.clone(), d.clone()))
             .collect(),
         upstream,
+        auth_type,
         out: Mutex::new(()),
     });
     gateway.log(

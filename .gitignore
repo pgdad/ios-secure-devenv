@@ -5,3 +5,4 @@
 /go/bin/
 /rust/target/
 __pycache__/
+/gateway/helpers/negotiate

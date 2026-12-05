@@ -142,4 +142,4 @@ Phase 3; until then every signature that is present is reported as `DF-S002`.
 ## No credentials
 
 The schema has no field for a secret. Proxy authentication material comes from the host
-keychain or a Kerberos ticket when the gateway starts.
+keychain or a Kerberos ticket, through the gateway's credential helper (`gw.md`).

@@ -33,3 +33,7 @@ conformance: build-go build-rust
 # Differential test: random policies must give identical results from both binaries.
 parity count="400" seed="1": build-go build-rust
     python3 -I conformance/runner/diff_fuzz.py go/bin/devfence rust/target/release/devfence --count {{count}} --seed {{seed}}
+
+# Kerberos credential helper for `devfence gw` (see spec/gw.md).
+build-helpers:
+    cc -O2 -Wall -o gateway/helpers/negotiate gateway/helpers/negotiate.c -framework GSS

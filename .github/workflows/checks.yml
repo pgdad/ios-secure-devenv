@@ -47,6 +47,10 @@ jobs:
           cargo fmt --check
           cargo clippy --release --locked -- -D warnings
           cargo build --release --locked
+      - name: Credential helpers
+        run: |
+          cc -O2 -Wall -Werror -o gateway/helpers/negotiate gateway/helpers/negotiate.c -framework GSS
+          zsh -n gateway/helpers/basic-from-keychain
       - name: Conformance, both binaries
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"

@@ -1,0 +1,38 @@
+id: auth-none-ignores-helper
+feature: gw-connect
+note: With auth type none the helper is not run and no credential is sent.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: none}
+upstream: {address: 'idproxy.example-bank.com:8080'}
+helper:
+  outputs:
+  - {out: 'Negotiate dG9rZW4x
+
+      '}
+  calls: []
+listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+steps:
+- request: CONNECT claude.ai:443 HTTP/1.1
+  expect: {status: 200, via: 'proxy claude.ai:443'}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
+  reason: ok}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 25}

@@ -1,7 +1,7 @@
-id: gw-upstream-auth-not-supported
+id: gw-helper-file-missing
 feature: gw-connect
-note: Upstream authentication is not specified yet, so the gateway refuses to start.
-args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', --upstream-auth-helper,
+  /nonexistent/devfence-helper, policies/p.yaml]
 files:
   policies/p.yaml:
     apiVersion: devfence/v1

@@ -6,14 +6,14 @@ system OCSP checks use), decides each one from the policy, and either carries it
 refuses it. Every decision is logged. Both implementations must behave identically for
 everything in this file.
 
-Not yet specified: upstream authentication (Kerberos, mTLS, keychain) and TLS to the
-upstream proxy.
+Not yet specified: TLS to the upstream proxy, and with it the `mtls` auth type.
 
 ## Command
 
 ```text
 devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
             [--connect-to <host>:<port>=<ipv4>:<port>]... [--head-timeout <seconds>]
+            [--upstream-auth-helper <path>]
             [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
             [--no-verify-signature] <file>
 ```
@@ -29,12 +29,16 @@ devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
   `host:port` twice is a usage error. It exists for tests and for pinning addresses.
 - `--head-timeout`: seconds allowed for reading a request head or an upstream response
   head, 1 to 300, default 10.
+- `--upstream-auth-helper` is the program that supplies the credential for the identity
+  proxy (see Upstream authentication). It must be an absolute path.
 - Usage errors exit with 2 before the policy is read.
 
 The gateway refuses to start, with exit code 6 and a message on stderr, when
 
 - the policy has an `identityProxy` whose `url` is not `http://` or whose `auth.type` is
-  not `none` (not supported yet), or
+  `mtls` (not supported yet),
+- its `auth.type` is `kerberos` or `basic-from-keychain` and `--upstream-auth-helper` is
+  missing or does not name a file, or
 - the listen address cannot be bound.
 
 It then runs until it is ended by a signal.
@@ -78,11 +82,15 @@ this order:
    that `host:port`, otherwise to the name's addresses from the system resolver, with a
    10 second limit.
    - Route `direct`: connect to the target. Failure: 502, reason `connect-failed`.
-   - Route `proxy`: connect to the upstream `host:port` (port 80 when the URL has none).
-     Failure: 502, reason `upstream-unreachable`. Then send exactly
-     `CONNECT <host>:<port> HTTP/1.1\r\nHost: <host>:<port>\r\n\r\n` and read the response
-     head under the rules of step 2. The second part of its first line must be three
-     characters starting with `2`. Anything else: 502, reason `upstream-refused`.
+   - Route `proxy`: get the credential when the auth type needs one (see Upstream
+     authentication). Failure: 502, reason `upstream-auth`. Connect to the upstream
+     `host:port` (port 80 when the URL has none). Failure: 502, reason
+     `upstream-unreachable`. Then send exactly
+     `CONNECT <host>:<port> HTTP/1.1\r\nHost: <host>:<port>\r\n`, then
+     `Proxy-Authorization: <credential>\r\n` when there is a credential, then `\r\n`,
+     and read the response head under the rules of step 2. The second part of its first
+     line must be three characters starting with `2`. If it is `407`: 502, reason
+     `upstream-auth`. Anything else: 502, reason `upstream-refused`.
 9. **Carry.**
    - Tunnel: the gateway answers `HTTP/1.1 200 Connection established\r\n\r\n`.
    - Forward: the gateway answers nothing itself. It sends the target a new head:
@@ -101,6 +109,26 @@ A forward carries one request per connection, and the policy for it is the same 
 tunnel: only host and port decide. The gateway does not read the request body or the
 answer, so whatever follows the head reaches the same host and port and nothing else. A
 `viaProxy` host accepts port 443 only, so a forward to one is normally refused by `port`.
+
+## Upstream authentication
+
+The gateway holds no secret and links no Kerberos or keychain library. For the auth types
+`kerberos` and `basic-from-keychain` it runs the helper once for every connection to the
+upstream proxy:
+
+```text
+<helper> <auth type> <upstream host>:<port>
+```
+
+with no input, the gateway's environment, and its error output passed through. The helper
+must exit with 0 within 10 seconds and print the credential: one line, with or without a
+final line feed, of 1 to 16384 bytes from 0x20 to 0x7E. It must start with `Negotiate `
+for `kerberos` and with `Basic ` for `basic-from-keychain`, and something must follow.
+Anything else is a failure, and nothing is sent to the upstream proxy.
+
+The credential is sent with the first request (no 407 round trip) and is never logged.
+With auth type `none` the helper is not run, even when the flag is given. The repository
+has helpers for both types in `gateway/helpers`.
 
 Refusals are answered with
 
@@ -130,7 +158,7 @@ exactly these, in this order. `time` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
   `id` counts accepted connections from 1.
   - `decision` is `allow` (reason `ok`), `deny` (reasons `client`, `timeout`,
     `bad-request`, `method`, `host`, `port`) or `error` (reasons `connect-failed`,
-    `upstream-unreachable`, `upstream-refused`).
+    `upstream-auth`, `upstream-unreachable`, `upstream-refused`).
   - `method` is the request method once step 4 has passed; before that it is `""`.
   - `host` and `port` are the lower-cased host and the port once step 5 has passed;
     before that they are `""` and `0`.

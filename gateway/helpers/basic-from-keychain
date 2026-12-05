@@ -1,0 +1,16 @@
+#!/bin/zsh
+# Credential helper for `devfence gw --upstream-auth-helper` (spec/gw.md), auth type
+# basic-from-keychain. Prints "Basic <base64 of user:password>".
+#
+# The password is a generic password item in the keychain:
+#   service  devfence-identity-proxy   (DEVFENCE_PROXY_SERVICE to change)
+#   account  your login name           (DEVFENCE_PROXY_USER to change)
+# Create it once:  security add-generic-password -s devfence-identity-proxy -a "$USER" -w
+# DEVFENCE_KEYCHAIN names a keychain file to search instead of the default ones.
+set -eu
+[[ "${1:-}" == basic-from-keychain ]] || { echo "basic-from-keychain helper: unexpected auth type ${1:-}" >&2; exit 2 }
+service="${DEVFENCE_PROXY_SERVICE:-devfence-identity-proxy}"
+user="${DEVFENCE_PROXY_USER:-$USER}"
+[[ "$user" != *:* ]] || { echo "basic-from-keychain helper: the user name must not contain a colon" >&2; exit 2 }
+password="$(/usr/bin/security find-generic-password -s "$service" -a "$user" -w ${DEVFENCE_KEYCHAIN:+"$DEVFENCE_KEYCHAIN"})"
+print -rn -- "Basic $(print -rn -- "$user:$password" | /usr/bin/base64 | /usr/bin/tr -d '\n')"
