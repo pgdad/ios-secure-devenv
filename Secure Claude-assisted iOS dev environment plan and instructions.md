@@ -14,7 +14,7 @@ The recommended build runs Claude Code and herdr inside a Tart macOS VM whose on
 Decisions worth Esa's attention:
 
 1. **Tart's licence** changed hands this year (FSL-1.1-ALv2, OpenAI copyright); legal review decides between Tart and the Lume-plus-pf fallback.
-2. **nono and Claude Code's own sandbox overlap.** nono advises turning Claude Code's sandbox off under nono; the plan does that and tests nesting in Phase 1.
+2. **nono and Claude Code's own sandbox overlap.** nono advises turning Claude Code's sandbox off under nono, and Phase 1 showed that macOS refuses a second Seatbelt sandbox inside an existing one, so exactly one layer (nono) wraps each agent.
 3. **nono's stock Claude profile grants Keychain access**; the bank profile is a copy with that removed.
 4. **The identity proxy's auth method** shapes the gateway and is the likeliest place the Rust and Go builds diverge.
 5. **GitHub must be limited to the bank's org at the proxy**, or it becomes the easiest exfiltration path.
@@ -108,7 +108,7 @@ Assets to protect: bank source code, the developer's proxy identity, AWS credent
 | Malicious dependency | A Swift package build plugin or CocoaPods script runs at build time | Builds run in the same sandbox as the agent, same egress limits | Dependencies only through an internal mirror (Artifactory or similar) behind the proxy |
 | Sandbox escape to host | Exploit in the guest reaches host files | VM boundary; host shares limited to the workspace, read-only where possible | Host pf rules and MDM-managed host; VM images rebuilt, not patched in place |
 | Tampering with guardrails | Agent edits its own policy, settings or hooks | Policy and managed settings live outside writable paths and are owned by root in the guest | Policy files signed; the launcher refuses an unsigned or changed policy |
-| Developer bypasses nono | Developer starts `claude` without nono, or nono with a looser profile, from a plain shell or a GUI app | Every shell the developer gets (login, SSH, herdr) is a root-owned nono wrapper; a nested nono can only narrow access | Files the developer must not see are never shared into the VM; a root check flags unsandboxed user processes (see Developer bypass) |
+| Developer bypasses nono | Developer starts `claude` without nono, or nono with a looser profile, from a plain shell or a GUI app | The VM boundary: Softnet, the host gateway and read-only shares hold whatever runs in the guest. Sandboxes cannot nest, so there is no wrapped shell; root-owned launchers (`claude-safe`, `devfence-test`) are the supported entry points | Files the developer must not see are never shared into the VM; managed settings still apply to an unsandboxed `claude`; a root check flags unsandboxed agent processes (see Developer bypass) |
 | Unreviewed changes reaching main | Agent commits straight to a protected branch | GitHub branch protection, required reviews, CODEOWNERS | Agent's GitHub token can only open pull requests |
 | Loss of audit trail | No record of what the agent did | Proxy logs plus OpenTelemetry from Claude Code, shipped off the VM | nono and launcher audit logs, kept on the host |
 
@@ -116,43 +116,36 @@ Out of scope for this plan: a compromised host Mac, a compromised identity proxy
 
 ### Developer bypass
 
-The VM boundary is the only control a developer cannot step around, so treat it as the control for people and nono as the control for agents. Inside the VM, a developer with a plain shell could start `claude` without nono or run nono with a looser profile; the steps below remove the plain shell.
+The VM boundary is the only control a developer cannot step around, so treat it as the control for people and nono as the control for agents. Inside the VM, a developer with a shell can start `claude` without nono or run nono with a looser profile. The design accepts that and limits what it reaches.
 
 What holds whatever the developer does in the VM: Softnet and the host gateway, so the network stays limited to the allow-list, and read-only shares, which are enforced from the host. What a bypass would reach: nono's per-file rules and its narrower domain list.
 
-**Why nesting helps.** Seatbelt restrictions cannot be lifted once applied and every child inherits them ([nono Seatbelt internals](https://nono.sh/docs/cli/internals/seatbelt.md)). If the developer's shell already runs under nono, then `claude-safe`, a second `nono run`, `--bypass-protection` or `--trust-override` can only narrow access further. The agent profile (`bank-claude`) must therefore be a strict subset of the developer profile (`bank-dev`).
+**Sandboxes do not nest (tested 5 Dec 2026, macOS 27.2, nono 0.83.0).** The first design wrapped every shell in a wider nono profile so that `claude-safe` inside it could only narrow access. It cannot work:
 
-1. **One wrapped shell for every entry point.** A root-owned wrapper becomes the `dev` login shell, the SSH command and herdr's default shell:
+- A process that is already sandboxed cannot apply a second Seatbelt profile. `nono wrap` inside `nono run` fails with "sandbox initialization failed: Operation not permitted". Swift's macro plugin sandbox fails inside nono for the same reason.
+- `nono run` inside `nono run` fails earlier: the inner supervisor cannot bind its proxy port or write nono's protected state directory, and nono refuses any grant that overlaps that directory.
+- The same limit rules out the earlier fallback, Claude Code's own sandbox inside a nono-wrapped shell.
 
-```bash
-#!/bin/zsh
-# /usr/local/bin/devfence-shell  (root:wheel, mode 755, listed in /etc/shells)
-if [[ -n "$SSH_ORIGINAL_COMMAND" ]]; then
-  exec /opt/homebrew/bin/nono run --profile bank-dev -- /bin/zsh -c "$SSH_ORIGINAL_COMMAND"
-fi
-exec /opt/homebrew/bin/nono run --profile bank-dev -- /bin/zsh -l
-```
+So each process tree gets exactly one sandbox layer, chosen at its entry point.
 
-```text
-sudo chsh -s /usr/local/bin/devfence-shell dev
-# /etc/ssh/sshd_config
-Match User dev
-    ForceCommand /usr/local/bin/devfence-shell
-# ~dev/.config/herdr/config.toml (root-owned file)
-[terminal]
-default_shell = "/usr/local/bin/devfence-shell"
-```
+1. **Sibling entry points, one layer each.** Root-owned launchers start nono with a root-owned profile:
 
-Terminal and other terminal apps start the login shell, so they are covered, but Terminal lets a user set a custom startup command; lock that with a configuration profile for the `com.apple.Terminal` domain, or remove other terminal apps from the image.
+   | Launcher | Profile | For |
+   | --- | --- | --- |
+   | `claude-safe` | `bank-claude` | The agent: edit, build, fast checks. No Simulator, no sockets, no signals, no Keychain |
+   | `devfence-test` | `bank-dev` | Simulator test runs started by the developer |
 
-2. **Nothing the developer can rewrite.** `dev` is not an admin and has no sudo. The nono binary, the `bank-dev` and `bank-claude` profiles, both wrappers, the herdr config and Claude Code's managed settings are owned by root and not writable by `dev`. A profile the developer writes elsewhere does not help them, because it still runs inside `bank-dev`.
-3. **GUI apps are the remaining gap.** Apps launched from the Dock or Finder, Xcode above all, run outside the shell wrapper, and Xcode build-phase scripts run with them. Options, best first:
-   - Accept it for people, and rely on the VM boundary: anything a developer must not read stays out of the VM shares entirely.
-   - Run a root launchd daemon in the guest that lists processes owned by `dev` and alerts or kills any that are not sandboxed. macOS has no public API for this check (the `sandbox_check` call is private), so treat it as a Phase 1 experiment.
-   - For the strictest teams, a headless VM reached only over SSH with `xcodebuild` and no Xcode window.
-4. **Test it in Phase 1.** Nested Seatbelt profiles are expected to work, but nono's own supervisor and proxy have not been checked running inside another nono session. If nesting fails, the fallback is a single nono layer (`bank-dev`) on the shell, with Claude Code's own sandbox turned on for the agent.
+   `bank-claude` stays a subset of `bank-dev`; CI checks that. The developer's own shell is not sandboxed.
 
-Add these to the step 8 checks: as `dev`, `nono run --profile <a wider profile> -- curl -sS https://example.com` still fails, `touch ~/Library/Keychains/x` is denied from a fresh Terminal window, and an SSH session lands in the wrapped shell.
+2. **Nothing the developer can rewrite.** `dev` is not an admin and has no sudo. The nono binary, the profiles, the launchers, the herdr config and Claude Code's managed settings are owned by root and not writable by `dev`.
+3. **An unsandboxed `claude` is still limited.** Managed settings apply with or without nono: the provider lock, the permission deny rules and managed-only hooks. The network is still the gateway allow-list. What is lost is nono's per-file denial (the secrets file, the Keychain) for that process.
+4. **Keep secrets out of reach of the guest.** Anything a developer must not read stays out of the VM shares entirely. A file that is in a share is protected from agents by nono, not from people.
+5. **Detect, since prevention is not possible.** Options, to try in order:
+   - A managed `UserPromptSubmit` hook that probes a path nono denies (for example `~/Library/Keychains`) and blocks the prompt when the probe succeeds, so Claude Code refuses to work outside `claude-safe`. Untested.
+   - A root launchd daemon in the guest that lists `claude` processes owned by `dev` whose parent is not nono, and alerts or kills them. macOS has no public API to ask whether a process is sandboxed (`sandbox_check` is private), so the check goes by process ancestry.
+6. **GUI apps are outside all of this.** Apps launched from the Dock or Finder, Xcode above all, run unsandboxed, and Xcode build-phase scripts run with them. Accept it for people and rely on the VM boundary; for the strictest teams, use a headless VM reached only over SSH with `xcodebuild` and no Xcode window.
+
+Add these to the step 8 checks: as `dev`, `nono run --profile <a wider profile> -- curl -sS https://example.com` still fails; a plain `curl` and a plain `claude` reach nothing outside the allow-list; and `xcodebuild test` under `bank-claude` fails while `devfence-test` passes.
 
 ## Policy and config model
 
@@ -383,7 +376,7 @@ Host names, the gateway address and the model id above are placeholders. Notes o
 - The sandbox does not cover the Read, Edit and Write tools, hooks or MCP servers, which is why nono wraps the whole Claude Code process as well (see Architecture).
 - Git over SSH does not work through the sandbox on macOS; use HTTPS remotes.
 
-**Nesting with nono.** nono's Claude Code guide advises turning Claude Code's own sandbox off when nono wraps it, because both apply Seatbelt profiles to the same commands ([nono Claude guide](https://nono.sh/docs/cli/clients/claude.md)). So the default build ships two variants of this file: with nono (the recommended stack), `sandbox.enabled` is false and nono enforces network and files for the whole Claude Code process; without nono (fallback), the sandbox block above is used as written. Permissions, hooks, provider lock and `env` stay the same in both. Phase 1 tests whether nesting both works on the target macOS release; if it does, keep both on.
+**Nesting with nono.** nono's Claude Code guide advises turning Claude Code's own sandbox off when nono wraps it, because both apply Seatbelt profiles to the same commands ([nono Claude guide](https://nono.sh/docs/cli/clients/claude.md)). So the default build ships two variants of this file: with nono (the recommended stack), `sandbox.enabled` is false and nono enforces network and files for the whole Claude Code process; without nono (fallback), the sandbox block above is used as written. Permissions, hooks, provider lock and `env` stay the same in both. Phase 1 showed the two cannot be combined: macOS refuses a second Seatbelt sandbox inside nono (see Developer bypass), so with nono `sandbox.enabled` must be false.
 
 ### Bedrock credentials
 
@@ -405,7 +398,7 @@ Six phases, each closed by an exit check rather than a date; Phase 1 proves the 
 | Phase | Work | Exit check |
 | --- | --- | --- |
 | 0. Approvals | Legal review of Tart and Softnet (FSL, OpenAI ownership), nono and herdr (Apache-2.0); security review of this design; identity proxy details (auth type, CA, allow-list process); Bedrock access and model ids; internal mirrors for Homebrew, Xcode, Claude Code, nono, herdr | Written sign-off; mirror URLs and proxy details known |
-| 1. Manual prototype | Follow the setup instructions below on one M5 and one M2 Mac, with a stand-in gateway; test nono and Claude Code sandbox nesting on the current macOS; run a sample iOS app build, Simulator tests and a host-side device install | Every check in step 8 of the instructions passes on both Macs |
+| 1. Manual prototype | Follow the setup instructions below on one M5 and one M2 Mac, with a stand-in gateway; run a sample iOS app build, Simulator tests and a host-side device install | Every check in step 8 of the instructions passes on both Macs |
 | 2. Spec and policy compiler | Write `spec/policy.schema.json`, `cli.md`, conformance cases; implement `policy validate` and `policy render` in Rust and Go side by side | Both binaries pass all render and CLI cases; differential fuzzing finds no disagreement |
 | 3. Gateway and VM control | Implement `gw`, `vm`, `run`, `doctor` in both languages; pf anchor; Kerberos or mTLS upstream auth | Gateway conformance passes in both; `devfence doctor` green on M2 and M5 |
 | 4. Image and packaging | Packer template for the guest image (Xcode, Claude Code, nono, herdr, managed settings, CA, non-admin dev user); signed policies; MDM package for the host; logs to the SIEM | Fresh Mac goes from MDM enrolment to a working workspace with one command |
@@ -461,17 +454,21 @@ During development the guest allow-list is `api.anthropic.com`, `platform.claude
 ### Changes to the setup instructions
 
 - **Step 6:** install `guest/dev/managed-settings.dev.json`.
-- **Step 7:** install `guest/dev/bank-claude.json` at `/Library/DevFence/profiles/bank-claude.json` (root-owned), and `guest/dev/claude-safe`, which starts nono with that profile and only runs from `~/work` or a VM share.
-- **Step 8:** `claude-safe -p "say hello"` and an interactive `claude-safe` session both answer through the subscription.
+- **Step 7:** `guest/provision-dev.sh` installs, all root-owned: `bank-claude.json` and `bank-dev.json` in `/Library/DevFence/profiles/`; `claude-safe` and `devfence-test` in `/usr/local/bin/`, which only run from `~/work` or a VM share; and the hosts daemon that keeps `gateway.devfence` and the allowed API names pointing at the gateway.
+- **Step 8:** `claude-safe -p "say hello"` and an interactive `claude-safe` session both answer through the subscription; `devfence-test <scheme>` passes.
 
 ### To confirm in Phase 1
 
 - `/login` credentials survive a VM restart. (`/login` inside nono, interactive sessions and `claude -p` all work as of 5 Dec 2026.)
 - Commands the agent runs cannot read the login: the file is readable to the agent (see above), so decide whether that is acceptable for development, and make sure the final product has no such file.
 
-### Development host status (4 Dec 2026)
+### Development host status (5 Dec 2026)
 
 The development Mac (M5 Max, macOS 27.2.1) has Tart 2.42.0, Softnet 0.26.0 (SUID root), Xcode 27.2 with the iOS 27.2 Simulator runtime, Go 1.27.4 and the rest of the host tooling installed. Tart and Softnet now install from `openai/tools/tart` and `openai/tools/softnet`; the `cirruslabs/cli` formulae named in step 1 have moved.
+
+Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app.
+
+Still open in Phase 1: the host pf anchor (step 5), herdr panes through `claude-safe`, the unsandboxed-agent detection above, a device install from the host, `/login` surviving a VM restart, and the whole run on an M2 Mac.
 
 ## Setup instructions (Phase 1 prototype)
 
@@ -599,7 +596,7 @@ herdr integration install claude
 HERDR_AGENT=claude claude-safe
 ```
 
-herdr's `[terminal] default_shell` takes only an executable path, so if every pane must be sandboxed, point it at a root-owned wrapper that runs `nono run --profile bank-claude -- /bin/zsh`.
+herdr's `[terminal] default_shell` takes only an executable path, so if every pane must be sandboxed, point it at a root-owned wrapper that runs `nono run --profile bank-claude -- /bin/zsh`. Such a pane cannot then start `claude-safe` or `devfence-test`, because sandboxes do not nest.
 
 **8. Verify.** Run these as `dev` inside the guest; each line states the expected result. Phase 1 is done when all pass on both the M2 and the M5.
 
@@ -621,7 +618,7 @@ devfence-test <App>                                              # Simulator tes
 - **Split of work.** The agent profile (`bank-claude`) builds and runs fast checks. Simulator tests need CoreSimulator write access, a connect grant on `/private/var/tmp` (launchd sockets) and `signal_mode: allow_all`, so they run under a wider `bank-dev` profile through `devfence-test`, never inside the agent's sandbox. The agent profile stays a subset of `bank-dev` (checked with `jq`). Running the Simulator tests from the agent profile fails fast (exit 65) instead of hanging.
 - **Macros.** Swift's macro plugin sandbox cannot nest inside nono; pass `OTHER_SWIFT_FLAGS=-disable-sandbox`. The outer nono sandbox still applies.
 - **The `xcodebuild` hang** after passing tests was nono's default signal isolation: `xcodebuild` could not signal the test app. `security.signal_mode: allow_all` in `bank-dev` fixes it. The agent profile does not get it.
-- **nono cannot nest.** Every supervised run writes to nono's protected state directory, and an outer nono sandbox cannot grant that, so a wrapped login shell that runs `claude-safe` inside it fails. The two entry points are siblings instead: `claude-safe` (agent) and `devfence-test` (developer).
+- **Sandboxes cannot nest.** macOS refuses a second Seatbelt profile in an already sandboxed process, and nono's supervisor cannot run inside nono. The wrapped login shell is dropped; `claude-safe` (agent) and `devfence-test` (developer) are sibling entry points. Details are under Developer bypass.
 - **DNS pin.** nono resolves a name locally before it forwards to its upstream proxy. DNS is blocked in the VM, so each request stalled 20 s or more. The guest's hosts daemon pins the allowed API names to the gateway address; traffic still goes through the proxy by hostname.
 - **Still blocked:** the gateway sees only CONNECT requests, so it logs host names and ports, not paths.
 
