@@ -12,6 +12,14 @@ A case with `helper` gets a credential helper whose n-th run prints `outputs[n-1
 exits with `outputs[n-1].exit`; `calls` lists the arguments of every expected run. The fake
 proxy checks the Proxy-Authorization header against `upstream.auth`.
 
+A case whose `upstream` has `tls` gets a fake proxy that speaks TLS, with certificates the
+harness makes with openssl: `cert` picks the proxy's certificate (good, rogue: from a CA the
+gateway does not trust, othername: valid but for another host), `clientCert: required` makes
+it demand a client certificate from the trusted CA, `maxVersion: "1.2"` caps the version.
+The case's own `tls` says which files the gateway gets: `ca` and `client` (good or rogue).
+
+A step with `bulk: n` sends n lines of 1000 bytes while reading the answers.
+
 A fake answers every line it receives with "<label> <line>": the fake proxy's label is
 "proxy <host>:<port>" (the CONNECT target it was given), an origin's is "origin <host>:<port>".
 """
@@ -20,6 +28,7 @@ import os
 import pathlib
 import queue
 import socket
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -91,6 +100,47 @@ class Fake:
         self.sock.close()
 
 
+OPENSSL_CONFIG = """[req]
+distinguished_name = dn
+prompt = no
+[dn]
+CN = devfence test
+[ca]
+basicConstraints = critical,CA:TRUE
+keyUsage = critical,keyCertSign,cRLSign
+[good]
+basicConstraints = CA:FALSE
+subjectAltName = DNS:idproxy.example-bank.com
+extendedKeyUsage = serverAuth
+[othername]
+basicConstraints = CA:FALSE
+subjectAltName = DNS:other.example-bank.com
+extendedKeyUsage = serverAuth
+[client]
+basicConstraints = CA:FALSE
+extendedKeyUsage = clientAuth
+"""
+
+
+def make_certs(folder):
+    """Two CAs (ca: trusted, rogue), server certificates and client certificates."""
+    folder.mkdir()
+    config = folder / "openssl.cnf"
+    config.write_text(OPENSSL_CONFIG)
+    key = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+
+    def openssl(*args):
+        subprocess.run(["openssl", *args], cwd=folder, check=True, capture_output=True)
+    for ca in ("ca", "rogue"):
+        openssl("req", "-x509", *key, "-keyout", f"{ca}.key", "-out", f"{ca}.pem", "-days", "2",
+                "-config", str(config), "-extensions", "ca", "-subj", f"/CN=devfence test {ca}")
+    for name, ca, section in (("server-good", "ca", "good"), ("server-rogue", "rogue", "good"), ("server-othername", "ca", "othername"),
+                              ("client-good", "ca", "client"), ("client-rogue", "rogue", "client")):
+        openssl("req", "-new", *key, "-keyout", f"{name}.key", "-out", f"{name}.csr", "-config", str(config), "-subj", f"/CN={name}")
+        openssl("x509", "-req", "-in", f"{name}.csr", "-CA", f"{ca}.pem", "-CAkey", f"{ca}.key", "-CAcreateserial",
+                "-out", f"{name}.pem", "-days", "2", "-extfile", str(config), "-extensions", section)
+
+
 def closed_port():
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
@@ -99,7 +149,7 @@ def closed_port():
     return port
 
 
-def run_case(case):
+def run_case(case, certs):
     problems = []
     fakes = []
     upstream = case.get("upstream")
@@ -109,8 +159,33 @@ def run_case(case):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(json.dumps(content))
         args = ["gw", "--listen", "127.0.0.1:0", "--head-timeout", "1", "--format", "json", *case.get("args", [])]
+        if case.get("tls"):
+            args += ["--upstream-ca", str(certs / f"{case['tls'].get('ca', 'ca')}.pem")]
+            if "client" in case["tls"]:
+                args += ["--upstream-cert", str(certs / f"client-{case['tls']['client']}.pem"),
+                         "--upstream-key", str(certs / f"client-{case['tls']['client']}.key")]
         if upstream:
-            def serve_proxy(conn):
+            context = None
+            if "tls" in upstream:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                name = f"server-{upstream['tls'].get('cert', 'good')}"
+                context.load_cert_chain(certs / f"{name}.pem", certs / f"{name}.key")
+                if upstream["tls"].get("clientCert") == "required":
+                    context.verify_mode = ssl.CERT_REQUIRED
+                    context.load_verify_locations(certs / "ca.pem")
+                if upstream["tls"].get("maxVersion") == "1.2":
+                    context.maximum_version = ssl.TLSVersion.TLSv1_2
+
+            def serve_proxy(plain):
+                if context is None:
+                    return serve_proxy_inner(plain)
+                conn = context.wrap_socket(plain, server_side=True)
+                try:
+                    serve_proxy_inner(conn)
+                finally:
+                    conn.close()
+
+            def serve_proxy_inner(conn):
                 head, rest = read_head(conn)
                 words = head.split(b"\r\n")[0].decode().split(" ")
                 target = words[1] if len(words) == 3 else "?"
@@ -179,8 +254,9 @@ def run_case(case):
                     else:
                         headers = step.get("headers", ["Host: ignored.example"])
                         payload = "".join(line + "\r\n" for line in [step["request"], *headers]).encode() + b"\r\n"
+                    ping = (b"a" * 999 + b"\n") * step["bulk"] if "bulk" in step else PING
                     if step.get("early"):
-                        payload += PING
+                        payload += ping
                     if payload:
                         client.sendall(payload)
                     if expect["status"] == "forwarded":
@@ -219,8 +295,8 @@ def run_case(case):
                         if head != b"HTTP/1.1 200 Connection established":
                             problems.append(f"{where}: wrong 200 answer {head!r}")
                         if not step.get("early"):
-                            client.sendall(PING)
-                        want = expect["via"].encode() + b" " + PING
+                            threading.Thread(target=client.sendall, args=(ping,), daemon=True).start()
+                        want = b"".join(expect["via"].encode() + b" " + line + b"\n" for line in ping.split(b"\n")[:-1])
                         got = rest
                         while len(got) < len(want):
                             chunk = client.recv(4096)
@@ -228,7 +304,7 @@ def run_case(case):
                                 break
                             got += chunk
                         if got != want:
-                            problems.append(f"{where}: tunnel answered {got!r}, expected {want!r}")
+                            problems.append(f"{where}: tunnel answered {got[:200]!r} ({len(got)} bytes), expected {want[:200]!r} ({len(want)} bytes)")
                         client.shutdown(socket.SHUT_WR)
                         if client.recv(4096):
                             problems.append(f"{where}: unexpected bytes after the answer")
@@ -282,10 +358,13 @@ def run_case(case):
 
 def main():
     failures, ran = [], 0
+    scratch = tempfile.TemporaryDirectory()
+    certs = pathlib.Path(scratch.name, "certs")
+    make_certs(certs)
     for path in sorted((ROOT / "conformance/gw").glob("*.yaml")):
         case = yaml.safe_load(path.read_text())
         ran += 1
-        for problem in run_case(case):
+        for problem in run_case(case, certs):
             failures.append(f"gw/{case['id']}: {problem}")
     for failure in failures:
         print(failure, file=sys.stderr)

@@ -1,0 +1,14 @@
+id: gw-mtls-over-http
+feature: gw-connect
+note: mTLS needs an https identity proxy.
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', --upstream-ca, /bin/sh,
+  --upstream-cert, /bin/sh, --upstream-key, /bin/sh, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    identityProxy:
+      url: http://idproxy.example-bank.com:8080
+      auth: {type: mtls}
+expect: {exit: 6}

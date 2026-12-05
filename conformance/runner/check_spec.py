@@ -148,7 +148,7 @@ for path in sorted((ROOT / "conformance/gw").glob("*.yaml")):
     where = str(path.relative_to(ROOT))
     case = yaml.safe_load(path.read_text())
     gw_cases += 1
-    if set(case) - {"id", "feature", "note", "policy", "args", "files", "upstream", "origins", "helper", "listening", "steps", "log"}:
+    if set(case) - {"id", "feature", "note", "policy", "args", "files", "upstream", "origins", "helper", "tls", "listening", "steps", "log"}:
         bad(where, "unknown keys")
     if case.get("id") != path.stem:
         bad(where, "id must equal the file name")
@@ -167,7 +167,7 @@ for path in sorted((ROOT / "conformance/gw").glob("*.yaml")):
             if list(entry) != ["event", "id", "client", "method", "host", "port", "decision", "route", "reason"]:
                 bad(where, f"bad log entry {entry}")
             reasons = {"allow": {"ok"}, "deny": {"client", "timeout", "bad-request", "method", "host", "port"},
-                       "error": {"connect-failed", "upstream-auth", "upstream-unreachable", "upstream-refused"}}
+                       "error": {"connect-failed", "upstream-auth", "upstream-unreachable", "upstream-tls", "upstream-refused"}}
             if entry["reason"] not in reasons.get(entry["decision"], set()):
                 bad(where, f"decision and reason do not fit: {entry}")
         elif list(entry) != ["event", "id", "bytesUp", "bytesDown"] or entry["event"] != "close":

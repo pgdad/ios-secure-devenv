@@ -5,6 +5,8 @@ package devfence
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -27,18 +29,20 @@ const (
 
 const gwUsage = `usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
-              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
+              [--upstream-cert <pem> --upstream-key <pem>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
               [--no-verify-signature] <file>
 `
 
 type gwOptions struct {
-	policy      options
-	listen      string
-	allowFrom   *net.IPNet
-	connectTo   map[string]string
-	headTimeout time.Duration
-	fixedNow    bool
-	helper      string
+	policy                                options
+	listen                                string
+	allowFrom                             *net.IPNet
+	connectTo                             map[string]string
+	headTimeout                           time.Duration
+	fixedNow                              bool
+	helper                                string
+	upstreamCA, upstreamCert, upstreamKey string
 }
 
 // parsePort accepts 1 to 5 digits without a leading zero; zero itself only when allowed.
@@ -78,7 +82,7 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 	single := map[string]*string{
 		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format,
 		"--listen": &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
-		"--upstream-auth-helper": &g.helper,
+		"--upstream-auth-helper": &g.helper, "--upstream-ca": &g.upstreamCA, "--upstream-cert": &g.upstreamCert, "--upstream-key": &g.upstreamKey,
 	}
 	var positional []string
 	for i := 0; i < len(args); i++ {
@@ -155,8 +159,13 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 		}
 		g.headTimeout = time.Duration(n) * time.Second
 	}
-	if o.given["--upstream-auth-helper"] && !strings.HasPrefix(g.helper, "/") {
-		return nil, errors.New("--upstream-auth-helper must be an absolute path")
+	for flag, value := range map[string]string{"--upstream-auth-helper": g.helper, "--upstream-ca": g.upstreamCA, "--upstream-cert": g.upstreamCert, "--upstream-key": g.upstreamKey} {
+		if o.given[flag] && !strings.HasPrefix(value, "/") {
+			return nil, fmt.Errorf("%s must be an absolute path", flag)
+		}
+	}
+	if o.given["--upstream-cert"] != o.given["--upstream-key"] {
+		return nil, errors.New("--upstream-cert and --upstream-key go together")
 	}
 	if !o.given["--policy-dir"] {
 		o.policyDir = filepath.Dir(o.file)
@@ -180,8 +189,9 @@ type gateway struct {
 	opts     *gwOptions
 	via      map[string]bool
 	direct   map[string]direct
-	upstream string // host:port, or empty
-	authType string // kerberos or basic-from-keychain when the helper is needed, else empty
+	upstream string      // host:port, or empty
+	authType string      // kerberos or basic-from-keychain when the helper is needed, else empty
+	tls      *tls.Config // for an https identity proxy, else nil
 	out      io.Writer
 	mu       sync.Mutex
 }
@@ -300,9 +310,33 @@ func (g *gateway) credential() (string, bool) {
 }
 
 func closeWrite(c net.Conn) {
+	if t, ok := c.(*tls.Conn); ok {
+		t.CloseWrite()
+		c = t.NetConn()
+	}
 	if t, ok := c.(*net.TCPConn); ok {
 		t.CloseWrite()
 	}
+}
+
+// upstreamTLS builds the TLS settings for an https identity proxy.
+func upstreamTLS(opts *gwOptions, host string, clientCert bool) (*tls.Config, error) {
+	pem, err := os.ReadFile(opts.upstreamCA)
+	if err != nil {
+		return nil, err
+	}
+	config := &tls.Config{RootCAs: x509.NewCertPool(), ServerName: host, MinVersion: tls.VersionTLS12}
+	if !config.RootCAs.AppendCertsFromPEM(pem) {
+		return nil, errors.New("no certificate in " + opts.upstreamCA)
+	}
+	if clientCert {
+		pair, err := tls.LoadX509KeyPair(opts.upstreamCert, opts.upstreamKey)
+		if err != nil {
+			return nil, err
+		}
+		config.Certificates = []tls.Certificate{pair}
+	}
+	return config, nil
 }
 
 var forwardMethods = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true}
@@ -471,6 +505,17 @@ func (g *gateway) handle(id int64, client net.Conn) {
 			return
 		}
 		defer server.Close()
+		if g.tls != nil {
+			secured := tls.Client(server, g.tls)
+			ctx, cancel := context.WithTimeout(context.Background(), connectTimeout)
+			err = secured.HandshakeContext(ctx)
+			cancel()
+			if err != nil {
+				finish("error", "upstream-tls", 502)
+				return
+			}
+			server = secured
+		}
 		var answer []byte
 		_, err = fmt.Fprintf(server, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n%s\r\n", target, target, authLine)
 		if err == nil {
@@ -551,23 +596,41 @@ func gwMain(args []string, stdout, stderr io.Writer) int {
 		g.direct[d.Host] = d
 	}
 	if eff.HasProxy {
-		rest, isHTTP := strings.CutPrefix(eff.ProxyURL, "http://")
-		if !isHTTP || eff.AuthType == "mtls" {
-			fmt.Fprintf(stderr, "devfence: the identity proxy needs %s with auth type %s, which is not supported yet\n",
-				strings.SplitN(eff.ProxyURL, ":", 2)[0], eff.AuthType)
+		rest, secure := strings.CutPrefix(eff.ProxyURL, "https://")
+		if !secure {
+			rest = strings.TrimPrefix(eff.ProxyURL, "http://")
+		}
+		host := rest
+		if i := strings.Index(rest, ":"); i >= 0 {
+			host = rest[:i]
+		} else if secure {
+			rest += ":443"
+		} else {
+			rest += ":80"
+		}
+		g.upstream = rest
+		mtls := eff.AuthType == "mtls"
+		if mtls && (!secure || opts.upstreamCert == "") {
+			fmt.Fprintln(stderr, "devfence: auth type mtls needs an https identity proxy, --upstream-cert and --upstream-key")
 			return exitGateway
 		}
-		if eff.AuthType != "none" {
+		if secure {
+			if opts.upstreamCA == "" {
+				fmt.Fprintln(stderr, "devfence: an https identity proxy needs --upstream-ca")
+				return exitGateway
+			}
+			if g.tls, err = upstreamTLS(opts, host, mtls); err != nil {
+				fmt.Fprintf(stderr, "devfence: cannot set up TLS to the identity proxy: %v\n", err)
+				return exitGateway
+			}
+		}
+		if eff.AuthType == "kerberos" || eff.AuthType == "basic-from-keychain" {
 			if info, err := os.Stat(opts.helper); opts.helper == "" || err != nil || !info.Mode().IsRegular() {
 				fmt.Fprintf(stderr, "devfence: auth type %s needs --upstream-auth-helper naming a file\n", eff.AuthType)
 				return exitGateway
 			}
 			g.authType = eff.AuthType
 		}
-		if !strings.Contains(rest, ":") {
-			rest += ":80"
-		}
-		g.upstream = rest
 	}
 	listener, err := net.Listen("tcp4", opts.listen)
 	if err != nil {

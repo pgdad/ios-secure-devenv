@@ -1,0 +1,34 @@
+id: tls-server-wrong-name
+feature: gw-connect
+note: The proxy's certificate is from the trusted CA but for another host name.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: https://idproxy.example-bank.com
+      auth: {type: none}
+upstream:
+  address: idproxy.example-bank.com:443
+  tls: {cert: othername}
+tls: {ca: ca}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:443'}
+steps:
+- request: CONNECT claude.ai:443 HTTP/1.1
+  expect: {status: 502}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: error, route: proxy,
+  reason: upstream-tls}

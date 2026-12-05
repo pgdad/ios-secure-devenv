@@ -1,0 +1,41 @@
+id: tls-server-not-trusted
+feature: gw-connect
+note: The proxy's certificate comes from a CA that is not in --upstream-ca. Direct hosts still work.
+policy: policies/p.yaml
+args: [--no-verify-signature, --now, '2026-12-05']
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: github.example-bank.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [80, 443]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    identityProxy:
+      url: https://idproxy.example-bank.com
+      auth: {type: none}
+upstream:
+  address: idproxy.example-bank.com:443
+  tls: {cert: rogue}
+tls: {ca: ca}
+origins:
+- {name: 'ocsp.apple.com:80'}
+listening: {policy: p, upstream: 'idproxy.example-bank.com:443'}
+steps:
+- request: CONNECT claude.ai:443 HTTP/1.1
+  expect: {status: 502}
+- request: CONNECT ocsp.apple.com:80 HTTP/1.1
+  expect: {status: 200, via: 'origin ocsp.apple.com:80'}
+log:
+- {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: error, route: proxy,
+  reason: upstream-tls}
+- {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
+  reason: ok}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 30}

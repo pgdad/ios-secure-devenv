@@ -1,6 +1,7 @@
-id: gw-upstream-https-not-supported
+id: gw-mtls-without-cert
 feature: gw-connect
-args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', --upstream-ca, /bin/sh,
+  policies/p.yaml]
 files:
   policies/p.yaml:
     apiVersion: devfence/v1
@@ -8,5 +9,5 @@ files:
     metadata: {name: p, environment: development}
     identityProxy:
       url: https://idproxy.example-bank.com
-      auth: {type: none}
+      auth: {type: mtls}
 expect: {exit: 6}

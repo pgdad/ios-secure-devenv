@@ -6,7 +6,8 @@ system OCSP checks use), decides each one from the policy, and either carries it
 refuses it. Every decision is logged. Both implementations must behave identically for
 everything in this file.
 
-Not yet specified: TLS to the upstream proxy, and with it the `mtls` auth type.
+Not yet specified: a client certificate whose key stays in the keychain (the key must be
+a PEM file for now), and the system trust store for the upstream proxy.
 
 ## Command
 
@@ -14,6 +15,7 @@ Not yet specified: TLS to the upstream proxy, and with it the `mtls` auth type.
 devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
             [--connect-to <host>:<port>=<ipv4>:<port>]... [--head-timeout <seconds>]
             [--upstream-auth-helper <path>]
+            [--upstream-ca <pem>] [--upstream-cert <pem> --upstream-key <pem>]
             [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
             [--no-verify-signature] <file>
 ```
@@ -31,12 +33,17 @@ devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
   head, 1 to 300, default 10.
 - `--upstream-auth-helper` is the program that supplies the credential for the identity
   proxy (see Upstream authentication). It must be an absolute path.
+- `--upstream-ca`, `--upstream-cert` and `--upstream-key` are PEM files for TLS to the
+  identity proxy (see Upstream TLS). Absolute paths; the certificate and the key are
+  given together or not at all.
 - Usage errors exit with 2 before the policy is read.
 
 The gateway refuses to start, with exit code 6 and a message on stderr, when
 
-- the policy has an `identityProxy` whose `url` is not `http://` or whose `auth.type` is
-  `mtls` (not supported yet),
+- the policy's `identityProxy` has an `https://` url and `--upstream-ca` is missing,
+- its `auth.type` is `mtls` and the url is not `https://`, or `--upstream-cert` and
+  `--upstream-key` are missing,
+- a TLS file that is needed cannot be read or holds no usable certificate or key,
 - its `auth.type` is `kerberos` or `basic-from-keychain` and `--upstream-auth-helper` is
   missing or does not name a file, or
 - the listen address cannot be bound.
@@ -84,8 +91,9 @@ this order:
    - Route `direct`: connect to the target. Failure: 502, reason `connect-failed`.
    - Route `proxy`: get the credential when the auth type needs one (see Upstream
      authentication). Failure: 502, reason `upstream-auth`. Connect to the upstream
-     `host:port` (port 80 when the URL has none). Failure: 502, reason
-     `upstream-unreachable`. Then send exactly
+     `host:port` (without a port in the URL: 80 for `http://`, 443 for `https://`).
+     Failure: 502, reason `upstream-unreachable`. For `https://`, do the TLS handshake
+     (see Upstream TLS). Failure: 502, reason `upstream-tls`. Then send exactly
      `CONNECT <host>:<port> HTTP/1.1\r\nHost: <host>:<port>\r\n`, then
      `Proxy-Authorization: <credential>\r\n` when there is a credential, then `\r\n`,
      and read the response head under the rules of step 2. The second part of its first
@@ -130,6 +138,19 @@ The credential is sent with the first request (no 407 round trip) and is never l
 With auth type `none` the helper is not run, even when the flag is given. The repository
 has helpers for both types in `gateway/helpers`.
 
+## Upstream TLS
+
+With an `https://` identity proxy everything the gateway sends to it, from the `CONNECT`
+on, goes through TLS 1.2 or newer. The proxy's certificate must chain to a certificate in
+`--upstream-ca` and be valid for the proxy's host name; the system trust store is not
+used. With auth type `mtls` the gateway offers the certificate chain of `--upstream-cert`
+with the key of `--upstream-key`; with any other auth type it offers none, even when the
+flags are given. The handshake has 10 seconds.
+
+`upstream-tls` means the handshake did not complete. A proxy that turns the client
+certificate down after the handshake (TLS 1.3 allows that) shows as `upstream-refused`.
+An `https://` proxy can be combined with `kerberos` or `basic-from-keychain`.
+
 Refusals are answered with
 
 ```text
@@ -158,7 +179,7 @@ exactly these, in this order. `time` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
   `id` counts accepted connections from 1.
   - `decision` is `allow` (reason `ok`), `deny` (reasons `client`, `timeout`,
     `bad-request`, `method`, `host`, `port`) or `error` (reasons `connect-failed`,
-    `upstream-auth`, `upstream-unreachable`, `upstream-refused`).
+    `upstream-auth`, `upstream-unreachable`, `upstream-tls`, `upstream-refused`).
   - `method` is the request method once step 4 has passed; before that it is `""`.
   - `host` and `port` are the lower-cased host and the port once step 5 has passed;
     before that they are `""` and `0`.

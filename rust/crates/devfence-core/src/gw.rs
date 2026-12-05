@@ -7,6 +7,9 @@ use crate::cli::{
 use crate::policy::{valid_date, Checker, Direct};
 use crate::render::GATEWAY_PORT;
 use crate::value::quote_json;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName};
+use rustls::{ClientConfig, ClientConnection, RootCertStore};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
@@ -21,7 +24,8 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const USAGE: &str = "usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
-              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
+              [--upstream-cert <pem> --upstream-key <pem>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
               [--no-verify-signature] <file>
 ";
 
@@ -33,6 +37,9 @@ struct GwOptions {
     head_timeout: Duration,
     fixed_now: bool,
     helper: String,
+    upstream_ca: String,
+    upstream_cert: String,
+    upstream_key: String,
 }
 
 /// 1 to 5 digits without a leading zero; zero itself only when allowed.
@@ -68,6 +75,8 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
     let mut connect_to = BTreeMap::new();
     let (mut listen, mut allow_from, mut head_timeout, mut helper) =
         (String::new(), String::new(), String::new(), String::new());
+    let (mut upstream_ca, mut upstream_cert, mut upstream_key) =
+        (String::new(), String::new(), String::new());
     let mut positional = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -81,7 +90,10 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             | "--listen"
             | "--allow-from"
             | "--head-timeout"
-            | "--upstream-auth-helper" => {
+            | "--upstream-auth-helper"
+            | "--upstream-ca"
+            | "--upstream-cert"
+            | "--upstream-key" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -115,6 +127,9 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
                         "--listen" => listen = value,
                         "--allow-from" => allow_from = value,
                         "--upstream-auth-helper" => helper = value,
+                        "--upstream-ca" => upstream_ca = value,
+                        "--upstream-cert" => upstream_cert = value,
+                        "--upstream-key" => upstream_key = value,
                         _ => head_timeout = value,
                     }
                 }
@@ -166,8 +181,18 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             _ => return Err("--head-timeout must be 1 to 300 seconds".into()),
         }
     }
-    if o.given.contains("--upstream-auth-helper") && !helper.starts_with('/') {
-        return Err("--upstream-auth-helper must be an absolute path".into());
+    for (flag, value) in [
+        ("--upstream-auth-helper", &helper),
+        ("--upstream-ca", &upstream_ca),
+        ("--upstream-cert", &upstream_cert),
+        ("--upstream-key", &upstream_key),
+    ] {
+        if o.given.contains(flag) && !value.starts_with('/') {
+            return Err(format!("{flag} must be an absolute path"));
+        }
+    }
+    if o.given.contains("--upstream-cert") != o.given.contains("--upstream-key") {
+        return Err("--upstream-cert and --upstream-key go together".into());
     }
     if !o.given.contains("--policy-dir") {
         o.policy_dir = match Path::new(&o.file).parent() {
@@ -187,6 +212,9 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
         head_timeout: timeout,
         fixed_now,
         helper,
+        upstream_ca,
+        upstream_cert,
+        upstream_key,
     })
 }
 
@@ -209,6 +237,9 @@ struct Gateway {
     upstream: String,
     /// kerberos or basic-from-keychain when the helper is needed, else empty
     auth_type: String,
+    /// for an https identity proxy, else nothing
+    tls: Option<Arc<ClientConfig>>,
+    upstream_host: String,
     out: Mutex<()>,
 }
 
@@ -218,7 +249,12 @@ enum HeadError {
 }
 
 /// Reads up to the first blank line. Returns the head and any bytes after it.
-fn read_head(stream: &mut TcpStream, timeout: Duration) -> Result<(Vec<u8>, Vec<u8>), HeadError> {
+/// `socket` is the connection under `stream`; it carries the read timeout.
+fn read_head<S: Read>(
+    stream: &mut S,
+    socket: &TcpStream,
+    timeout: Duration,
+) -> Result<(Vec<u8>, Vec<u8>), HeadError> {
     let deadline = Instant::now() + timeout;
     let mut buf: Vec<u8> = Vec::with_capacity(MAX_HEAD);
     let result = loop {
@@ -230,7 +266,7 @@ fn read_head(stream: &mut TcpStream, timeout: Duration) -> Result<(Vec<u8>, Vec<
             break Err(HeadError::Bad);
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() || stream.set_read_timeout(Some(remaining)).is_err() {
+        if remaining.is_zero() || socket.set_read_timeout(Some(remaining)).is_err() {
             break Err(HeadError::Timeout);
         }
         let mut chunk = [0u8; MAX_HEAD];
@@ -244,7 +280,7 @@ fn read_head(stream: &mut TcpStream, timeout: Duration) -> Result<(Vec<u8>, Vec<
             Err(_) => break Err(HeadError::Bad),
         }
     };
-    let _ = stream.set_read_timeout(None);
+    let _ = socket.set_read_timeout(None);
     result
 }
 
@@ -359,6 +395,203 @@ fn pump(from: &mut TcpStream, to: &mut TcpStream, first: &[u8]) -> i64 {
             Err(_) => return total,
         }
     }
+}
+
+/// The connection a tunnel or forward goes out on.
+enum Server {
+    Plain(TcpStream),
+    Tls(Box<ClientConnection>, TcpStream),
+}
+
+/// Builds the TLS settings for an https identity proxy. None when a file is unusable.
+fn upstream_tls(opts: &GwOptions, client_cert: bool) -> Option<Arc<ClientConfig>> {
+    let mut roots = RootCertStore::empty();
+    for cert in CertificateDer::pem_file_iter(&opts.upstream_ca).ok()? {
+        roots.add(cert.ok()?).ok()?;
+    }
+    if roots.is_empty() {
+        return None;
+    }
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let builder = ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .ok()?
+        .with_root_certificates(roots);
+    let config = if client_cert {
+        let chain: Vec<CertificateDer> = CertificateDer::pem_file_iter(&opts.upstream_cert)
+            .ok()?
+            .collect::<Result<_, _>>()
+            .ok()?;
+        if chain.is_empty() {
+            return None;
+        }
+        let key = PrivateKeyDer::from_pem_file(&opts.upstream_key).ok()?;
+        builder.with_client_auth_cert(chain, key).ok()?
+    } else {
+        builder.with_no_client_auth()
+    };
+    Some(Arc::new(config))
+}
+
+/// Does the TLS handshake with the identity proxy. None when it does not complete.
+fn tls_handshake(
+    config: &Arc<ClientConfig>,
+    host: &str,
+    tcp: &TcpStream,
+) -> Option<ClientConnection> {
+    let name = ServerName::try_from(host.to_string()).ok()?;
+    let mut conn = ClientConnection::new(Arc::clone(config), name).ok()?;
+    conn.set_buffer_limit(None);
+    tcp.set_read_timeout(Some(CONNECT_TIMEOUT)).ok()?;
+    tcp.set_write_timeout(Some(CONNECT_TIMEOUT)).ok()?;
+    let deadline = Instant::now() + CONNECT_TIMEOUT;
+    let mut io = tcp;
+    while conn.is_handshaking() {
+        if Instant::now() >= deadline {
+            return None;
+        }
+        conn.complete_io(&mut io).ok()?;
+    }
+    tcp.set_read_timeout(None).ok()?;
+    tcp.set_write_timeout(None).ok()?;
+    Some(conn)
+}
+
+/// Copies both ways between two plain connections. Returns bytes up and down.
+fn relay_plain(
+    mut client: TcpStream,
+    mut server: TcpStream,
+    first_up: Vec<u8>,
+    late: &[u8],
+) -> (i64, i64) {
+    let (Ok(mut client_read), Ok(mut server_write)) = (client.try_clone(), server.try_clone())
+    else {
+        return (0, 0);
+    };
+    let upward = std::thread::spawn(move || {
+        let n = pump(&mut client_read, &mut server_write, &first_up);
+        let _ = server_write.shutdown(Shutdown::Write);
+        n
+    });
+    let down = pump(&mut server, &mut client, late);
+    let _ = client.shutdown(Shutdown::Write);
+    (upward.join().unwrap_or(0), down)
+}
+
+/// Moves decrypted bytes out of the TLS connection. True when the peer has closed.
+fn drain_plaintext(conn: &mut ClientConnection, plain: &mut Vec<u8>) -> bool {
+    let mut chunk = [0u8; 16 * 1024];
+    loop {
+        match conn.reader().read(&mut chunk) {
+            Ok(0) => return true,
+            Ok(n) => plain.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == ErrorKind::WouldBlock => return false,
+            Err(_) => return true,
+        }
+    }
+}
+
+/// Copies both ways between the client and a TLS connection. Returns bytes up and down.
+///
+/// The TLS state is shared by two threads under a lock that is never held across a
+/// blocking call: the upward thread encrypts under the lock and writes to the socket
+/// outside it, and is the only writer of the socket; this thread reads the socket
+/// outside the lock and decrypts under it.
+fn relay_tls(
+    mut client: TcpStream,
+    conn: ClientConnection,
+    tcp: TcpStream,
+    first_up: Vec<u8>,
+    late: &[u8],
+) -> (i64, i64) {
+    let (Ok(mut client_read), Ok(mut tcp_write)) = (client.try_clone(), tcp.try_clone()) else {
+        return (0, 0);
+    };
+    let conn = Arc::new(Mutex::new(conn));
+    let shared = Arc::clone(&conn);
+    let upward = std::thread::spawn(move || {
+        let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
+        let mut total = 0i64;
+        let mut pending = first_up;
+        let mut chunk = vec![0u8; 16 * 1024];
+        loop {
+            let mut wire = Vec::new();
+            {
+                let mut tls = lock();
+                if tls.writer().write_all(&pending).is_err() {
+                    break;
+                }
+                while tls.wants_write() {
+                    if tls.write_tls(&mut wire).is_err() {
+                        break;
+                    }
+                }
+            }
+            if tcp_write.write_all(&wire).is_err() {
+                break;
+            }
+            total += pending.len() as i64;
+            pending.clear();
+            match client_read.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => pending.extend_from_slice(&chunk[..n]),
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => break,
+            }
+        }
+        let mut wire = Vec::new();
+        {
+            let mut tls = lock();
+            tls.send_close_notify();
+            while tls.wants_write() {
+                if tls.write_tls(&mut wire).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = tcp_write.write_all(&wire);
+        let _ = tcp_write.shutdown(Shutdown::Write);
+        total
+    });
+    let lock = || conn.lock().unwrap_or_else(|e| e.into_inner());
+    let mut down = 0i64;
+    if client.write_all(late).is_ok() {
+        down += late.len() as i64;
+        let mut cipher = vec![0u8; 16 * 1024];
+        let mut plain = Vec::new();
+        // bytes may already wait inside the TLS connection from the handshake phase
+        let mut closed = drain_plaintext(&mut lock(), &mut plain);
+        loop {
+            if !plain.is_empty() {
+                if client.write_all(&plain).is_err() {
+                    break;
+                }
+                down += plain.len() as i64;
+                plain.clear();
+            }
+            if closed {
+                break;
+            }
+            let n = match (&tcp).read(&mut cipher) {
+                Ok(0) => break,
+                Ok(n) => n,
+                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            };
+            let mut rest = &cipher[..n];
+            let mut tls = lock();
+            while !rest.is_empty() && !closed {
+                match tls.read_tls(&mut rest) {
+                    Ok(taken) if taken > 0 && tls.process_new_packets().is_ok() => {
+                        closed = drain_plaintext(&mut tls, &mut plain);
+                    }
+                    _ => closed = true,
+                }
+            }
+        }
+    }
+    let _ = client.shutdown(Shutdown::Write);
+    (upward.join().unwrap_or(0), down)
 }
 
 impl Gateway {
@@ -479,7 +712,7 @@ impl Gateway {
                 return;
             }
         }
-        let (mut head, early) = match read_head(&mut client, self.opts.head_timeout) {
+        let (mut head, early) = match read_head(&mut &client, &client, self.opts.head_timeout) {
             Ok(parts) => parts,
             Err(HeadError::Timeout) => {
                 finish(&mut client, &seen, "deny", "timeout", 408);
@@ -571,13 +804,13 @@ impl Gateway {
             return;
         }
         let mut late = Vec::new();
-        let mut server;
+        let server;
         if seen.route == "direct" {
             let Some(stream) = self.dial(&target) else {
                 finish(&mut client, &seen, "error", "connect-failed", 502);
                 return;
             };
-            server = stream;
+            server = Server::Plain(stream);
         } else {
             let mut auth_line = String::new();
             if !self.auth_type.is_empty() {
@@ -587,16 +820,38 @@ impl Gateway {
                 };
                 auth_line = format!("Proxy-Authorization: {value}\r\n");
             }
-            let Some(stream) = self.dial(&self.upstream) else {
+            let Some(tcp) = self.dial(&self.upstream) else {
                 finish(&mut client, &seen, "error", "upstream-unreachable", 502);
                 return;
             };
-            server = stream;
             let request = format!("CONNECT {target} HTTP/1.1\r\nHost: {target}\r\n{auth_line}\r\n");
-            let answer = server
-                .write_all(request.as_bytes())
-                .ok()
-                .and_then(|()| read_head(&mut server, self.opts.head_timeout).ok());
+            let timeout = self.opts.head_timeout;
+            let answer;
+            match &self.tls {
+                None => {
+                    answer = (&tcp)
+                        .write_all(request.as_bytes())
+                        .ok()
+                        .and_then(|()| read_head(&mut &tcp, &tcp, timeout).ok());
+                    server = Server::Plain(tcp);
+                }
+                Some(config) => {
+                    let Some(mut conn) = tls_handshake(config, &self.upstream_host, &tcp) else {
+                        finish(&mut client, &seen, "error", "upstream-tls", 502);
+                        return;
+                    };
+                    {
+                        let mut io = &tcp;
+                        let mut stream = rustls::Stream::new(&mut conn, &mut io);
+                        answer = stream
+                            .write_all(request.as_bytes())
+                            .and_then(|()| stream.flush())
+                            .ok()
+                            .and_then(|()| read_head(&mut stream, &tcp, timeout).ok());
+                    }
+                    server = Server::Tls(Box::new(conn), tcp);
+                }
+            }
             let status = answer
                 .as_ref()
                 .map(|(head, _)| first_line(head))
@@ -616,25 +871,25 @@ impl Gateway {
             }
         }
         finish(&mut client, &seen, "allow", "ok", 0);
+        // A forward sends its new head to the target; a tunnel answers the client.
         let (mut up, mut down) = (0, 0);
-        let clones = (client.try_clone(), server.try_clone());
-        if let (Ok(mut client_read), Ok(mut server_write)) = clones {
-            // A forward sends its new head to the target; a tunnel answers the client.
-            let started = if forward {
-                server.write_all(&head)
-            } else {
-                client.write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+        let head_length = if forward { head.len() as i64 } else { 0 };
+        let first_up = if forward {
+            head.extend_from_slice(&early);
+            head
+        } else {
+            early
+        };
+        let started = forward
+            || client
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                .is_ok();
+        if started {
+            (up, down) = match server {
+                Server::Plain(tcp) => relay_plain(client, tcp, first_up, &late),
+                Server::Tls(conn, tcp) => relay_tls(client, *conn, tcp, first_up, &late),
             };
-            if started.is_ok() {
-                let upward = std::thread::spawn(move || {
-                    let n = pump(&mut client_read, &mut server_write, &early);
-                    let _ = server_write.shutdown(Shutdown::Write);
-                    n
-                });
-                down = pump(&mut server, &mut client, &late);
-                let _ = client.shutdown(Shutdown::Write);
-                up = upward.join().unwrap_or(0);
-            }
+            up = (up - head_length).max(0);
         }
         self.log(
             "close",
@@ -675,34 +930,48 @@ pub fn main(args: &[String]) -> i32 {
         return code;
     };
     let mut upstream = String::new();
+    let mut upstream_host = String::new();
     let mut auth_type = String::new();
+    let mut tls = None;
     if eff.has_proxy {
-        match eff.proxy_url.strip_prefix("http://") {
-            Some(rest) if eff.auth_type != "mtls" => {
-                if eff.auth_type != "none" {
-                    let is_file = std::fs::metadata(&opts.helper).is_ok_and(|m| m.is_file());
-                    if opts.helper.is_empty() || !is_file {
-                        eprintln!(
-                            "devfence: auth type {} needs --upstream-auth-helper naming a file",
-                            eff.auth_type
-                        );
-                        return EXIT_GATEWAY;
-                    }
-                    auth_type = eff.auth_type.clone();
-                }
-                upstream = rest.to_string();
-                if !upstream.contains(':') {
-                    upstream.push_str(":80");
-                }
+        let (rest, secure) = match eff.proxy_url.strip_prefix("https://") {
+            Some(rest) => (rest, true),
+            None => (eff.proxy_url.trim_start_matches("http://"), false),
+        };
+        upstream = rest.to_string();
+        match rest.split_once(':') {
+            Some((host, _)) => upstream_host = host.to_string(),
+            None => {
+                upstream_host = rest.to_string();
+                upstream.push_str(if secure { ":443" } else { ":80" });
             }
-            _ => {
+        }
+        let mtls = eff.auth_type == "mtls";
+        if mtls && (!secure || opts.upstream_cert.is_empty()) {
+            eprintln!("devfence: auth type mtls needs an https identity proxy, --upstream-cert and --upstream-key");
+            return EXIT_GATEWAY;
+        }
+        if secure {
+            if opts.upstream_ca.is_empty() {
+                eprintln!("devfence: an https identity proxy needs --upstream-ca");
+                return EXIT_GATEWAY;
+            }
+            tls = upstream_tls(&opts, mtls);
+            if tls.is_none() {
+                eprintln!("devfence: cannot set up TLS to the identity proxy: a certificate or key file is unusable");
+                return EXIT_GATEWAY;
+            }
+        }
+        if eff.auth_type == "kerberos" || eff.auth_type == "basic-from-keychain" {
+            let is_file = std::fs::metadata(&opts.helper).is_ok_and(|m| m.is_file());
+            if opts.helper.is_empty() || !is_file {
                 eprintln!(
-                    "devfence: the identity proxy needs {} with auth type {}, which is not supported yet",
-                    eff.proxy_url.split(':').next().unwrap_or(""),
+                    "devfence: auth type {} needs --upstream-auth-helper naming a file",
                     eff.auth_type
                 );
                 return EXIT_GATEWAY;
             }
+            auth_type = eff.auth_type.clone();
         }
     }
     let listener = match TcpListener::bind(&opts.listen) {
@@ -726,6 +995,8 @@ pub fn main(args: &[String]) -> i32 {
             .collect(),
         upstream,
         auth_type,
+        tls,
+        upstream_host,
         out: Mutex::new(()),
     });
     gateway.log(
