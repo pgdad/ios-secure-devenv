@@ -9,7 +9,8 @@ commands of Phase 2 are specified so far.
 devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
                          [--no-verify-signature] <file>
 devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
-                         [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--no-verify-signature]
+                         [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                         [--no-verify-signature]
                          [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
 devfence version
@@ -57,43 +58,47 @@ warning DF-W001 bank-baseline#/egress/direct/0: entry expired on 2026-06-30 and 
   file as a whole uses the empty pointer.
 - `severity`, `code`, `policy` and `pointer` are part of the contract. `message` is for people and
   is not compared by the conformance suite.
-- All diagnostics are reported, not only the first. If the file fails the schema
-  (`DF-P001`), semantic rules are not evaluated.
+- All diagnostics of a step are reported, not only the first; `policy.md` says which
+  steps stop the evaluation. Identical diagnostics are reported once.
+- Flags may come in any order before `<file>`. `devfence version` prints
+  `devfence <version>` and exits 0.
 - On success with no warnings, `policy validate` prints nothing.
 
 ## Diagnostic codes
 
-| Code | Meaning |
-| --- | --- |
-| `DF-P001` | Does not match `policy.schema.json`. The pointer is the failing instance location |
-| `DF-P002` | Not valid YAML, or uses anchors, aliases, tags or duplicate keys |
-| `DF-P010` | Baseline named in `extends` not found |
-| `DF-P011` | Overlay sets a baseline-only section |
-| `DF-P012` | The baseline itself has `extends` |
-| `DF-P013` | Baseline file name and `metadata.name` differ |
-| `DF-P014` | Overlay and baseline environments differ |
-| `DF-P020` | Overlay `viaProxy` host is not in the baseline |
-| `DF-P021` | Overlay adds or changes a direct egress entry and the baseline does not allow it |
-| `DF-P022` | Host listed twice |
-| `DF-P023` | `expires` is not a real date |
-| `DF-P030` | Overlay rule grants more than the baseline |
-| `DF-P031` | Read-write rule inside a read-only share |
-| `DF-P032` | Path listed twice in one scope |
-| `DF-P033` | Overlay share is not in the baseline, or has a wider mode |
-| `DF-P034` | Share name listed twice |
-| `DF-P035` | Effective share has no `hostPath` |
-| `DF-P036` | Baseline and overlay give one path different kinds |
-| `DF-P037` | Grant below a denied folder |
-| `DF-P038` | Rule on a reserved path |
-| `DF-P040` | Subscription provider forbidden by the baseline |
-| `DF-P041` | Subscription provider outside a development environment |
-| `DF-P042` | Overlay drops a denied tool |
-| `DF-P043` | Overlay changes provider, model or minimum version |
-| `DF-P044` | Bedrock provider without a model |
-| `DF-P045` | Overlay turns on herdr or the Simulator grants |
-| `DF-P046` | Bedrock provider without exactly one `bedrock-runtime` host |
-| `DF-P050` | Anthropic or Claude host listed while the provider is Bedrock |
-| `DF-S001` | Signature file missing |
-| `DF-S002` | Signature invalid |
-| `DF-S003` | `--no-verify-signature` used on a production policy |
-| `DF-W001` | Direct egress entry expired and was dropped (warning) |
+The pointer column fixes where each diagnostic points; `i` is the index of the entry.
+
+| Code | Meaning | Pointer |
+| --- | --- | --- |
+| `DF-P001` | Does not match `policy.schema.json` | The failing instance location; for a missing or unknown property, the object |
+| `DF-P002` | Not valid YAML, or outside the allowed subset | empty |
+| `DF-P010` | Baseline named in `extends` not found | `/metadata/extends/0` |
+| `DF-P011` | Overlay sets a baseline-only section | `/constraints`, `/identityProxy` or `/audit` |
+| `DF-P012` | The baseline itself has `extends` | `/metadata/extends/0` |
+| `DF-P013` | Baseline file name and `metadata.name` differ | `/metadata/extends/0` |
+| `DF-P014` | Overlay and baseline environments differ | `/metadata/environment` |
+| `DF-P020` | Overlay `viaProxy` host is not in the baseline | `/egress/viaProxy/i/host` |
+| `DF-P021` | Overlay adds or changes a direct egress entry and the baseline does not allow it | `/egress/direct/i` |
+| `DF-P022` | Host listed twice | The later `host`; for a host in both lists, the one under `direct` |
+| `DF-P023` | `expires` is not a real date | `/egress/direct/i/expires` |
+| `DF-P030` | Overlay rule grants more than the baseline | `/filesystem/rules/i/access` |
+| `DF-P031` | Read-write rule inside a read-only share | `/filesystem/rules/i/access` |
+| `DF-P032` | Path listed twice in one scope | The later `/filesystem/rules/i/path` |
+| `DF-P033` | Overlay share is not in the baseline, or has a wider mode | `/filesystem/shares/i` |
+| `DF-P034` | Share name listed twice | The later `/filesystem/shares/i/name` |
+| `DF-P035` | Effective share has no `hostPath` | `/filesystem/shares/i`; `/metadata/extends/0` when the overlay has no shares |
+| `DF-P036` | Baseline and overlay give one path different kinds | `/filesystem/rules/i/kind` |
+| `DF-P037` | Grant below a denied folder | `/filesystem/rules/i/access` |
+| `DF-P038` | Rule on a reserved path | `/filesystem/rules/i/path` |
+| `DF-P040` | Subscription provider forbidden by the baseline | `/agents/claude/provider` |
+| `DF-P041` | Subscription provider outside a development environment | `/agents/claude/provider` |
+| `DF-P042` | Overlay drops a denied tool | `/agents/claude/denyTools` |
+| `DF-P043` | Overlay changes provider, model or minimum version | The changed property under `/agents/claude` |
+| `DF-P044` | Bedrock provider without a model | `/agents/claude` |
+| `DF-P045` | Overlay turns on herdr or the Simulator grants | `/agents/herdr/enabled` or `/testRunner/simulator` |
+| `DF-P046` | Bedrock provider without exactly one `bedrock-runtime` host | `/agents/claude`; `/egress/viaProxy` in an overlay |
+| `DF-P050` | Anthropic or Claude host listed while the provider is Bedrock | The `host` |
+| `DF-S001` | Signature file missing | empty |
+| `DF-S002` | Signature invalid | empty |
+| `DF-S003` | `--no-verify-signature` used on a production policy | empty |
+| `DF-W001` | Direct egress entry expired and was dropped (warning) | `/egress/direct/i` |

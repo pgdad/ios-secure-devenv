@@ -4,8 +4,18 @@
 cannot express. Both implementations must apply them identically; every rule has a stable
 error code (see `cli.md` for how codes are reported).
 
-A policy file is YAML 1.2 restricted to the JSON data model: no anchors, aliases, tags or
-duplicate keys (`DF-P002`).
+A policy file is YAML 1.2 restricted to the JSON data model: one document; no anchors,
+aliases, tags or duplicate keys; mapping keys are plain or quoted strings. The file is UTF-8
+without a byte-order mark and holds no tab character; write a tab inside a double-quoted
+string as `\t`. YAML libraries disagree on such details, so they are refused. Any of
+these is `DF-P002`.
+Scalars are typed by these rules only, so that every implementation reads a file the same
+way:
+
+- quoted and block scalars are strings;
+- plain `null`, `~` and the empty scalar are null; plain `true` and `false` are booleans;
+- a plain scalar matching `-?(0|[1-9][0-9]*)` that fits a signed 64-bit integer is an integer;
+- every other plain scalar is a string (so `1.5`, `yes` and `0x10` are strings).
 
 ## Baselines and overlays
 
@@ -52,7 +62,7 @@ it, the baseline's value is used; when the overlay sets it, the rules below appl
   `~/Library/Keychains`, `~/Library/Developer/CoreSimulator`, `/private/var/tmp`.
 - **Overlay shares.** Each overlay share must have the name of a baseline share, and its
   mode cannot exceed the baseline's (`DF-P033`). The overlay supplies `hostPath`; the
-  baseline may leave it out. A policy with `extends` whose effective share has no
+  baseline may leave it out, and an overlay share without one takes the baseline's. A policy with `extends` whose effective share has no
   `hostPath` is `DF-P035`. Baseline shares the overlay omits are not mounted.
 - **Overlay rules.** For each overlay rule, the baseline's access at that path, in that
   scope, must be at least the rule's access (`DF-P030`). The effective access at any path is
@@ -90,13 +100,44 @@ The `agent` profile never gets the Simulator grants, a unix socket grant, or a s
 other than isolated. macOS does not allow one sandbox inside another, so the two profiles
 are used by sibling processes, never nested.
 
+## Evaluation order
+
+1. Read the file (`exit 5` when unreadable), parse it (`DF-P002`), check it against the
+   schema (`DF-P001`, one per distinct failing location). Any error stops here.
+2. Signature checks (`DF-S` codes).
+3. With `extends`: load the baseline. `DF-P010`, `DF-P012`, `DF-P013`, or a `DF-P002` or
+   `DF-P001` in the baseline (reported with the baseline's name) stop here.
+4. **Own checks** on the baseline: `DF-P022`, `DF-P023`, `DF-P031`, `DF-P032`, `DF-P034`,
+   `DF-P037`, `DF-P038`, `DF-P040`, `DF-P041`, `DF-P044`, `DF-P046`, `DF-P050`. For an
+   overlay, any error in its baseline is reported with the baseline's name and stops here.
+5. For an overlay: its own checks (the same list without `DF-P044` and `DF-P046`, using the
+   baseline's provider and constraints where the overlay has none), then the overlay
+   checks: `DF-P011`, `DF-P014`, `DF-P020`, `DF-P021`, `DF-P030`, `DF-P033`, `DF-P035`,
+   `DF-P036`, `DF-P042`, `DF-P043`, `DF-P045`, and `DF-P046` when the overlay sets
+   `egress.viaProxy`.
+6. Warnings (`DF-W001`) for expired entries of the effective `egress.direct`, reported
+   against the policy that contains the entry.
+
+Details that fix the result:
+
+- `extends: []` is the same as no `extends`.
+- Two direct egress entries are the same when host, the set of ports, `reason`,
+  `approvedBy` and `expires` are equal.
+- The effective `agents.claude` is the baseline's, with the overlay's `denyTools` when the
+  overlay gives one. The effective `agents.herdr.enabled` and `testRunner.simulator` are
+  the overlay's value when set, else the baseline's.
+- The effective shares are the overlay's when it has `filesystem.shares`, else the
+  baseline's. `DF-P031` in an overlay uses the effective shares.
+- `DF-P037` looks at the nearest parent `kind: dir` rule in the same scope.
+- `DF-P035` is also reported by `policy render --target vm` for a policy without `extends`.
+
 ## Signature
 
 A policy `p.yaml` is signed by a detached signature `p.yaml.sig`. `policy validate` and
 `policy render` refuse a missing (`DF-S001`) or invalid (`DF-S002`) signature unless
 `--no-verify-signature` is given, which is accepted only when the policy's
 `metadata.environment` is `development` (`DF-S003`). The signature format is decided in
-Phase 3.
+Phase 3; until then every signature that is present is reported as `DF-S002`.
 
 ## No credentials
 

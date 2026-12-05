@@ -1,2 +1,7 @@
 # local secrets, never commit
 .env.dev
+
+# build outputs
+/go/bin/
+/rust/target/
+__pycache__/

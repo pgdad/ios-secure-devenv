@@ -15,3 +15,19 @@ pf-status:
 # Spec and conformance cases agree with the schema (needs uv).
 check-spec:
     uv run -q --with jsonschema --with pyyaml conformance/runner/check_spec.py
+
+# devfence, both implementations
+build-go:
+    go build -o go/bin/devfence ./go/cmd/devfence
+
+build-rust:
+    cd rust && cargo build --release
+
+# Run every conformance case against both binaries (needs uv).
+conformance: build-go build-rust
+    DEVFENCE_BIN=go/bin/devfence uv run -q --with pyyaml conformance/runner/run_cases.py
+    DEVFENCE_BIN=rust/target/release/devfence uv run -q --with pyyaml conformance/runner/run_cases.py
+
+# Differential test: random policies must give identical results from both binaries.
+parity count="400" seed="1": build-go build-rust
+    python3 -I conformance/runner/diff_fuzz.py go/bin/devfence rust/target/release/devfence --count {{count}} --seed {{seed}}

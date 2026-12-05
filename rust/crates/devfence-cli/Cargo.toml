@@ -1,0 +1,12 @@
+[package]
+name = "devfence-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "devfence"
+path = "src/main.rs"
+
+[dependencies]
+devfence-core = { path = "../devfence-core" }

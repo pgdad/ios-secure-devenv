@@ -1,0 +1,9 @@
+[package]
+name = "devfence-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+regex = "1"
+yaml-rust2 = "0.10"

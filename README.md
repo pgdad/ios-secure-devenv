@@ -7,9 +7,10 @@ process is confined by the nono sandbox.
 The design, threat model, phased plan and setup steps are in
 [the plan](Secure%20Claude-assisted%20iOS%20dev%20environment%20plan%20and%20instructions.md).
 
-**Status: Phase 1 prototype.** The scripts here build the stack by hand on one Mac. The
-`devfence` tool that will replace them (policy compiler, gateway, VM control, in Rust and Go)
-is not written yet; its contract is in `spec/`, with conformance cases in `conformance/`.
+**Status: Phase 1 prototype, Phase 2 started.** The scripts here build the stack by hand on
+one Mac. The `devfence` tool that will replace them is written twice, in Go (`go/`) and Rust
+(`rust/`), against one contract in `spec/`. So far both implement `devfence policy validate`
+and `devfence policy render`; the gateway and VM control are not written yet.
 Host names for the final product are placeholders.
 
 ## Layers
@@ -65,6 +66,8 @@ devfence-test <scheme>       # Simulator tests, under the wider profile
 just check-final      # final files are Bedrock only
 just check-profiles   # the agent profile is a subset of the developer profile
 just check-spec       # spec, examples and conformance cases agree (needs uv)
+just conformance      # build both binaries and run every conformance case against each
+just parity           # random policies must give identical results from both binaries
 just pf-status        # pf rules and counters (sudo)
 ```
 

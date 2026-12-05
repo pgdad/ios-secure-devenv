@@ -3,13 +3,13 @@
 features:
   - id: policy-validate-schema
     spec: [policy.schema.json, cli.md]
-    rust: pending
-    go: pending
+    rust: done
+    go: done
   - id: policy-validate-semantics
     spec: [policy.md, cli.md]
-    rust: pending
-    go: pending
+    rust: done
+    go: done
   - id: policy-render
     spec: [render.md, policy.md, cli.md]
-    rust: pending
-    go: pending
+    rust: done
+    go: done
