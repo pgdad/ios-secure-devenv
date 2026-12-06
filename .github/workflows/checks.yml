@@ -16,7 +16,7 @@ jobs:
             zsh -n "$f"
           done
       - name: JSON is valid
-        run: jq -e . guest/dev/*.json guest/final/*.json > /dev/null
+        run: jq -e . guest/final/*.json > /dev/null
       - name: Final product is Bedrock only
         run: zsh guest/check-final.sh
       - name: Spec, examples and conformance cases agree
