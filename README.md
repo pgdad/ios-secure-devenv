@@ -42,7 +42,8 @@ While this tooling is being built, the agent in the VM signs in with a Claude su
 `just check-final` fails if anything in the final files, or in what `devfence` renders from
 the production example policies, could allow a subscription or an API key.
 `guest/final/install.sh <policy name>` installs the final product in a guest from a signed
-policy; it has not been run yet, because that needs Bedrock access and a real signing key.
+policy, and `images/` holds the Packer template that builds the final guest image with it
+(`images/README.md`). Neither has been run yet, because that needs Bedrock access and a real signing key.
 
 ## Requirements
 

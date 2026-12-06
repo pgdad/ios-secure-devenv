@@ -256,7 +256,7 @@ ios-secure-devenv/
   go/                         # one Go module
     cmd/devfence/
     internal/policy/  internal/render/  internal/gw/  internal/vm/
-  images/                     # Packer templates for the Tart guest image
+  images/                     # Packer template, staging and base scripts for the final guest image
   policies/                   # company baseline + team overlays, signed
   .github/
     workflows/ci.yml  workflows/release.yml

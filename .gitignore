@@ -6,3 +6,4 @@
 /rust/target/
 __pycache__/
 /gateway/helpers/negotiate
+/images/build/

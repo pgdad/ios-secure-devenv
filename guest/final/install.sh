@@ -1,16 +1,25 @@
 #!/bin/zsh
 # FINAL product. Runs inside the guest as `admin` (the image build copies this folder in).
 # Installs devfence, the signed policy and everything rendered from it. Safe to re-run.
-#   zsh install.sh <policy name>
+#   zsh install.sh <policy name> [--image-build]
+# With --image-build there is no gateway yet, so the self-test at the end only has to pass
+# the checks that need no network.
 # Expected next to this script:
 #   devfence                      the binary
 #   trusted-keys                  public keys the policy must be signed with
 #   policy/<name>.yaml and .sig   the policy; its baseline and that .sig too, if it has one
 #   claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist
+#   ca.pem                        the CA bundle, when the policy names one
 # Nothing here is rendered unless the signature checks pass.
 set -euo pipefail
 HERE="${0:A:h}"
-name=${1:?usage: zsh install.sh <policy name>}
+name=${1:?usage: zsh install.sh <policy name> [--image-build]}
+image_build=0
+case "${2:-}" in
+  "") ;;
+  --image-build) image_build=1 ;;
+  *) echo "usage: zsh install.sh <policy name> [--image-build]" >&2; exit 2 ;;
+esac
 [[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "bad policy name" >&2; exit 2; }
 [[ "$(sysctl -n kern.hv_vmm_present)" == 1 ]] || { echo "Not a VM; refusing to run." >&2; exit 1; }
 [[ "$(id -un)" == admin ]] || { echo "Run as admin." >&2; exit 1; }
@@ -42,6 +51,12 @@ render() {
 render nono-agent /Library/DevFence/profiles/nono-agent.json
 render nono-test /Library/DevFence/profiles/nono-test.json
 render claude "$managed/managed-settings.json"
+# the CA bundle goes where the policy says Claude Code finds it
+ca=$(/usr/bin/jq -r '.env.NODE_EXTRA_CA_CERTS // empty' "$managed/managed-settings.json")
+if [[ -n "$ca" ]]; then
+  [[ "$ca" == /Library/DevFence/* && -s "$HERE/ca.pem" ]] || { echo "the policy names the CA bundle $ca: it must be under /Library/DevFence, and ca.pem must be staged" >&2; exit 1; }
+  sudo install -o root -g wheel -m 644 "$HERE/ca.pem" "$ca"
+fi
 /usr/local/bin/devfence policy render --target gw --trusted-keys "$keys" "$policy" | /usr/bin/jq -r '.viaProxy[], .direct[].host' > "$HERE/rendered"
 sudo install -o root -g wheel -m 644 "$HERE/rendered" /Library/DevFence/gateway-names
 rm -f "$HERE/rendered"
@@ -65,4 +80,11 @@ done
 echo "== 4/4 self-test as dev (the gateway checks need the gateway running on the host)"
 (cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/nono-agent.json && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/nono-test.json)
 /usr/local/bin/devfence version
-(cd /Users/dev && sudo -u dev -H /usr/local/bin/devfence doctor --trusted-keys "$keys" "$policy") || { echo "doctor reported a problem; see the report above" >&2; exit 1; }
+report=$(cd /Users/dev && sudo -u dev -H /usr/local/bin/devfence doctor --timeout 1 --trusted-keys "$keys" "$policy") || true
+print -r -- "$report"
+if (( image_build )); then
+  failed=$(print -r -- "$report" | /usr/bin/jq -r '[.checks[] | select(.status == "fail" and (.id | startswith("gateway-") | not)) | .id] | join(" ")')
+else
+  failed=$(print -r -- "$report" | /usr/bin/jq -r '[.checks[] | select(.status == "fail") | .id] | join(" ")')
+fi
+[[ -n "$report" && -z "$failed" ]] || { echo "doctor failed: ${failed:-no report}" >&2; exit 1; }

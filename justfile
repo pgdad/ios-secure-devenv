@@ -42,3 +42,13 @@ build-helpers:
 audit *args:
     just build-${DEVFENCE_IMPL:-go}
     zsh tools/audit-collect.sh {{args}}
+
+# Final guest image (see images/README.md). Staging verifies the policy's signatures first.
+image-stage policy policies keys ca="":
+    just build-${DEVFENCE_IMPL:-go}
+    zsh images/stage.sh {{policy}} {{policies}} {{keys}} {{ca}}
+
+image-validate:
+    mkdir -p images/build/stage
+    packer init images
+    packer validate -var policy=example -var base_image=example -var dev_password=example images
