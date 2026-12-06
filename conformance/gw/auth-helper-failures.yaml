@@ -12,7 +12,7 @@ files:
     egress:
       viaProxy:
       - {host: claude.ai}
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
       direct:
       - host: ocsp.apple.com
         ports: [80, 443]
@@ -20,9 +20,9 @@ files:
         approvedBy: SEC-1
         expires: '2027-06-30'
     identityProxy:
-      url: http://idproxy.example-bank.com:8080
+      url: http://idproxy.example-company.com:8080
       auth: {type: kerberos}
-upstream: {address: 'idproxy.example-bank.com:8080', auth: Negotiate good}
+upstream: {address: 'idproxy.example-company.com:8080', auth: Negotiate good}
 helper:
   outputs:
   - {out: 'Negotiate dG9rZW4x
@@ -52,11 +52,11 @@ helper:
   - {out: 'Negotiate good
 
       '}
-  calls: ['kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080',
-    'kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080',
-    'kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080',
-    'kerberos idproxy.example-bank.com:8080', 'kerberos idproxy.example-bank.com:8080']
-listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+  calls: ['kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080',
+    'kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080',
+    'kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080',
+    'kerberos idproxy.example-company.com:8080', 'kerberos idproxy.example-company.com:8080']
+listening: {policy: p, upstream: 'idproxy.example-company.com:8080'}
 steps:
 - request: CONNECT claude.ai:443 HTTP/1.1
   expect: {status: 502}

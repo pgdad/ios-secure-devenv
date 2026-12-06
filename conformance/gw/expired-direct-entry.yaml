@@ -11,7 +11,7 @@ files:
     egress:
       viaProxy:
       - {host: claude.ai}
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
       direct:
       - host: ocsp.apple.com
         ports: [80]
@@ -24,13 +24,13 @@ files:
         approvedBy: SEC-1
         expires: '2026-12-05'
     identityProxy:
-      url: http://idproxy.example-bank.com:8080
+      url: http://idproxy.example-company.com:8080
       auth: {type: none}
-upstream: {address: 'idproxy.example-bank.com:8080'}
+upstream: {address: 'idproxy.example-company.com:8080'}
 origins:
 - {name: 'ocsp.apple.com:80'}
 - {name: 'crl.apple.com:80'}
-listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+listening: {policy: p, upstream: 'idproxy.example-company.com:8080'}
 steps:
 - request: CONNECT ocsp.apple.com:80 HTTP/1.1
   expect: {status: 403}

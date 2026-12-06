@@ -11,7 +11,7 @@ files:
     egress:
       viaProxy:
       - {host: claude.ai}
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
       direct:
       - host: ocsp.apple.com
         ports: [80, 443]

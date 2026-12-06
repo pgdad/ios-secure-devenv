@@ -8,7 +8,7 @@ files:
     metadata: {name: p, environment: development}
     egress:
       viaProxy:
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
     agents:
       claude: {provider: bedrock, model: us.anthropic.model-a}
 expect:

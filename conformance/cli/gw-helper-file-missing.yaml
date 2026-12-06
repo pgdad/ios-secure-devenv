@@ -8,6 +8,6 @@ files:
     kind: Policy
     metadata: {name: p, environment: development}
     identityProxy:
-      url: http://idproxy.example-bank.com:8080
+      url: http://idproxy.example-company.com:8080
       auth: {type: kerberos}
 expect: {exit: 6}

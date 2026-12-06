@@ -1,7 +1,7 @@
 {
   "extends": "default",
   "meta": {
-    "name": "bank-claude",
+    "name": "company-claude",
     "description": "Agent profile for Claude Code, final product (Bedrock). No Keychain access."
   },
   "groups": {
@@ -36,8 +36,8 @@
     "block": false,
     "allow_domain": [
       "bedrock-runtime.us-east-1.amazonaws.com",
-      "github.example-bank.com",
-      "artifactory.example-bank.com"
+      "github.example-company.com",
+      "artifactory.example-company.com"
     ],
     "upstream_proxy": "gateway.devfence:3128"
   },

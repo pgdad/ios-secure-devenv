@@ -11,10 +11,10 @@
   "listenPort": 3128,
   "upstream": {
     "authType": "kerberos",
-    "url": "http://idproxy.example-bank.com:8080"
+    "url": "http://idproxy.example-company.com:8080"
   },
   "viaProxy": [
     "bedrock-runtime.us-east-1.amazonaws.com",
-    "github.example-bank.com"
+    "github.example-company.com"
   ]
 }

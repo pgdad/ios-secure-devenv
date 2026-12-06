@@ -15,8 +15,8 @@ import sys
 import tempfile
 
 HOSTS = ["api.anthropic.com", "claude.ai", "bedrock-runtime.us-east-1.amazonaws.com",
-         "bedrock-runtime.eu-west-1.amazonaws.com", "github.example-bank.com", "ocsp.apple.com",
-         "artifactory.example-bank.com", "Bad_Host", "*.example.com"]
+         "bedrock-runtime.eu-west-1.amazonaws.com", "github.example-company.com", "ocsp.apple.com",
+         "artifactory.example-company.com", "Bad_Host", "*.example.com"]
 S = "/Volumes/My Shared Files"
 PATHS = [f"{S}/app", f"{S}/app/Config", f"{S}/app/Config/Secrets.xcconfig", f"{S}/app/Gen", f"{S}/specs",
          f"{S}/specs/out", "~/Library/Caches", "~/Library/Developer/Xcode/DerivedData", "~/.ssh/config",
@@ -44,11 +44,11 @@ def policy(rng, name, extends):
     if maybe(rng, baseline_part):
         doc["constraints"] = {k: maybe(rng, 0.5) for k in ("allowDirectEgressOverlays", "forbidSubscription") if maybe(rng, 0.7)}
     if maybe(rng, baseline_part * 0.6):
-        doc["identityProxy"] = {"url": "http://idproxy.example-bank.com:8080", "auth": {"type": rng.choice(["kerberos", "mtls", "none"])}}
+        doc["identityProxy"] = {"url": "http://idproxy.example-company.com:8080", "auth": {"type": rng.choice(["kerberos", "mtls", "none"])}}
         if maybe(rng, 0.5):
-            doc["identityProxy"]["caBundle"] = "/Library/DevFence/bank-ca.pem"
+            doc["identityProxy"]["caBundle"] = "/Library/DevFence/company-ca.pem"
     if maybe(rng, baseline_part * 0.5):
-        doc["audit"] = {"otlpEndpoint": "https://otel.example-bank.com"}
+        doc["audit"] = {"otlpEndpoint": "https://otel.example-company.com"}
     if maybe(rng, 0.8):
         egress = {}
         if maybe(rng, 0.85):
@@ -108,7 +108,7 @@ GOOD_PATHS = [(f"{S}/app", "dir"), (f"{S}/app/Config", "dir"), (f"{S}/app/Config
 def valid_pair(rng):
     """A baseline that passes every check, and an overlay that only narrows it."""
     bedrock = maybe(rng, 0.6)
-    hosts = rng.sample(["github.example-bank.com", "artifactory.example-bank.com", "ocsp.apple.com", "crl.apple.com"], rng.randint(0, 4))
+    hosts = rng.sample(["github.example-company.com", "artifactory.example-company.com", "ocsp.apple.com", "crl.apple.com"], rng.randint(0, 4))
     via, direct_hosts = hosts[: len(hosts) // 2 + 1], hosts[len(hosts) // 2 + 1:]
     if bedrock:
         via.append(rng.choice(["bedrock-runtime.us-east-1.amazonaws.com", "bedrock-runtime.eu-west-1.amazonaws.com"]))
@@ -121,11 +121,11 @@ def valid_pair(rng):
                        "direct": [{"host": h, "ports": rng.sample([80, 443, 8443], rng.randint(1, 3)), "reason": "Certificate revocation checks",
                                    "approvedBy": "SEC-7", "expires": rng.choice(["2027-06-30", "2026-06-30", "2026-12-05", "2028-02-29"])} for h in direct_hosts]}}
     if maybe(rng, 0.5):
-        base["identityProxy"] = {"url": "http://idproxy.example-bank.com:8080", "auth": {"type": "kerberos"}}
+        base["identityProxy"] = {"url": "http://idproxy.example-company.com:8080", "auth": {"type": "kerberos"}}
         if maybe(rng, 0.6):
-            base["identityProxy"]["caBundle"] = "/Library/DevFence/bank-ca.pem"
+            base["identityProxy"]["caBundle"] = "/Library/DevFence/company-ca.pem"
     if maybe(rng, 0.5):
-        base["audit"] = {"otlpEndpoint": "https://otel.example-bank.com"}
+        base["audit"] = {"otlpEndpoint": "https://otel.example-company.com"}
     specs_mode = rng.choice(["ro", "rw"])
     base["filesystem"] = {"shares": [{"name": "app", "mode": "rw", "hostPath": "~/dev/app"}, {"name": "specs", "mode": specs_mode, "hostPath": "~/dev/specs"}], "rules": []}
     chosen = sorted(rng.sample(GOOD_PATHS, rng.randint(1, len(GOOD_PATHS))))

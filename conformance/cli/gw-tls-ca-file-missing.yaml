@@ -8,6 +8,6 @@ files:
     kind: Policy
     metadata: {name: p, environment: development}
     identityProxy:
-      url: https://idproxy.example-bank.com
+      url: https://idproxy.example-company.com
       auth: {type: none}
 expect: {exit: 6}

@@ -1,14 +1,14 @@
-# Team overlay: narrows the bank baseline and supplies the host folders.
+# Team overlay: narrows the company baseline and supplies the host folders.
 apiVersion: devfence/v1
 kind: Policy
 metadata:
   name: payments-ios-team
   environment: production
-  extends: [bank-baseline]
+  extends: [company-baseline]
 egress:
   viaProxy:
     - host: bedrock-runtime.us-east-1.amazonaws.com
-    - host: github.example-bank.com
+    - host: github.example-company.com
 filesystem:
   shares:
     - { name: app, hostPath: ~/dev/payments-ios, mode: rw }

@@ -53,7 +53,7 @@ Diagnostics go to stderr, one per line, sorted by policy, then pointer, then cod
 
 ```text
 error DF-P020 payments-ios-team#/egress/viaProxy/2/host: host is not in the baseline
-warning DF-W001 bank-baseline#/egress/direct/0: entry expired on 2026-06-30 and was dropped
+warning DF-W001 company-baseline#/egress/direct/0: entry expired on 2026-06-30 and was dropped
 ```
 
 `json` format is one JSON object per line with exactly these keys, in this order:

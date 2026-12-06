@@ -24,12 +24,12 @@ files:
 
       '}
   policies/base.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: base, environment: production}\n\
-      egress:\n  viaProxy: [{host: github.example-bank.com}]\n"}
+      egress:\n  viaProxy: [{host: github.example-company.com}]\n"}
   policies/base.yaml.sig: {$raw: 'devfence-signature-v1
 
       key: test-key-a
 
-      signature: GNX4xcy3DTBQTuhV8XGX/FWXeDLaC46I0M80/Zeh7OpWdEiaykFIWfHbWbjlCtIQ6wasinJ9joLmeQGmnyqFCg==
+      signature: bbYFC3jvuUEiGkzKYC6BuVZp6LgTmsVuNgIgZj4PidEALE4eTaoIem69lVdpK9kyJHzxaoE5FaTDibt9vT+sBQ==
 
       '}
 expect:

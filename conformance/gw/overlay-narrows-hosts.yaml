@@ -21,7 +21,7 @@ files:
     egress:
       viaProxy:
       - {host: claude.ai}
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
       direct:
       - host: ocsp.apple.com
         ports: [80, 443]
@@ -29,16 +29,16 @@ files:
         approvedBy: SEC-1
         expires: '2027-06-30'
     identityProxy:
-      url: http://idproxy.example-bank.com:8080
+      url: http://idproxy.example-company.com:8080
       auth: {type: none}
-upstream: {address: 'idproxy.example-bank.com:8080'}
+upstream: {address: 'idproxy.example-company.com:8080'}
 origins:
 - {name: 'ocsp.apple.com:80'}
-listening: {policy: p, upstream: 'idproxy.example-bank.com:8080'}
+listening: {policy: p, upstream: 'idproxy.example-company.com:8080'}
 steps:
 - request: CONNECT claude.ai:443 HTTP/1.1
   expect: {status: 200, via: 'proxy claude.ai:443'}
-- request: CONNECT github.example-bank.com:443 HTTP/1.1
+- request: CONNECT github.example-company.com:443 HTTP/1.1
   expect: {status: 403}
 - request: CONNECT ocsp.apple.com:80 HTTP/1.1
   expect: {status: 200, via: 'origin ocsp.apple.com:80'}
@@ -46,7 +46,7 @@ log:
 - {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
   reason: ok}
 - {event: close, id: 1, bytesUp: 5, bytesDown: 25}
-- {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: github.example-bank.com, port: 443, decision: deny,
+- {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: github.example-company.com, port: 443, decision: deny,
   route: '', reason: host}
 - {event: connect, id: 3, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
   reason: ok}

@@ -13,8 +13,8 @@
     "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
     "CLAUDE_CODE_USE_BEDROCK": "1",
     "DISABLE_AUTOUPDATER": "1",
-    "NODE_EXTRA_CA_CERTS": "/Library/DevFence/bank-ca.pem",
-    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example-bank.com"
+    "NODE_EXTRA_CA_CERTS": "/Library/DevFence/company-ca.pem",
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example-company.com"
   },
   "permissions": {
     "deny": [

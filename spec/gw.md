@@ -166,7 +166,7 @@ One JSON object per line on stdout, written and flushed when the event happens. 
 exactly these, in this order. `time` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
 
 ```json
-{"time":"...","event":"listening","address":"192.168.64.1:3128","policy":"bank-baseline","upstream":"idproxy.example-bank.com:8080"}
+{"time":"...","event":"listening","address":"192.168.64.1:3128","policy":"company-baseline","upstream":"idproxy.example-company.com:8080"}
 {"time":"...","event":"connect","id":1,"client":"192.168.64.2","method":"CONNECT","host":"claude.ai","port":443,"decision":"allow","route":"proxy","reason":"ok"}
 {"time":"...","event":"close","id":1,"bytesUp":517,"bytesDown":4096}
 ```

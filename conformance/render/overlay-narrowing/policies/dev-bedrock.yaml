@@ -6,14 +6,14 @@ metadata:
 constraints:
   forbidSubscription: true
 identityProxy:
-  url: http://idproxy.example-bank.com:8080
+  url: http://idproxy.example-company.com:8080
   auth: { type: kerberos }
-  caBundle: /Library/DevFence/bank-ca.pem
+  caBundle: /Library/DevFence/company-ca.pem
 egress:
   viaProxy:
     - host: bedrock-runtime.us-east-1.amazonaws.com
-    - host: github.example-bank.com
-    - host: artifactory.example-bank.com
+    - host: github.example-company.com
+    - host: artifactory.example-company.com
   direct:
     - host: ocsp.apple.com
       ports: [443, 80]
@@ -45,4 +45,4 @@ agents:
 testRunner:
   simulator: true
 audit:
-  otlpEndpoint: https://otel.example-bank.com
+  otlpEndpoint: https://otel.example-company.com

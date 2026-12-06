@@ -9,7 +9,7 @@ files:
     egress:
       viaProxy:
       - {host: bedrock-runtime.us-east-1.amazonaws.com}
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
     agents:
       claude: {provider: bedrock, model: us.anthropic.model-a}
   policies/p.yaml:
@@ -21,7 +21,7 @@ files:
       extends: [base]
     egress:
       viaProxy:
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
 expect:
   exit: 3
   diagnostics:

@@ -1,6 +1,6 @@
 # Secure Claude-assisted iOS dev environment: plan and instructions
 
-Dec 4, 2026 · @Esa Laine
+Dec 4, 2026 · @Developer
 
 ## Summary
 
@@ -8,16 +8,16 @@ The recommended build runs Claude Code and herdr inside a Tart macOS VM whose on
 
 - **Network.** Four walls: Softnet default-deny on the VM, the host gateway (only reachable address, holds the proxy credential, adds per-host direct egress exceptions), nono's domain allow-list in the guest, and the identity proxy itself. A host pf anchor is a fifth, best-effort wall.
 - **Files.** VM shares give read-only or read-write at folder level; nono rules inside the guest go down to single files, including denying one secret file inside a writable folder.
-- **Claude Code.** Bedrock only, through the proxy, locked by a root-owned managed settings file; credentials from a bank LLM gateway or short-lived STS, never long-lived keys.
+- **Claude Code.** Bedrock only, through the proxy, locked by a root-owned managed settings file; credentials from a company LLM gateway or short-lived STS, never long-lived keys.
 - **iOS.** Builds, unit tests and Simulator run in the VM; phone installs happen on the host from the built app, since iPhone passthrough into a VM is not proven.
 
-Decisions worth Esa's attention:
+Decisions worth the Developer's attention:
 
 1. **Tart's licence** changed hands this year (FSL-1.1-ALv2, OpenAI copyright); legal review decides between Tart and the Lume-plus-pf fallback.
 2. **nono and Claude Code's own sandbox overlap.** nono advises turning Claude Code's sandbox off under nono, and Phase 1 showed that macOS refuses a second Seatbelt sandbox inside an existing one, so exactly one layer (nono) wraps each agent.
-3. **nono's stock Claude profile grants Keychain access**; the bank profile is a copy with that removed.
+3. **nono's stock Claude profile grants Keychain access**; the company profile is a copy with that removed.
 4. **The identity proxy's auth method** shapes the gateway and is the likeliest place the Rust and Go builds diverge.
-5. **GitHub must be limited to the bank's org at the proxy**, or it becomes the easiest exfiltration path.
+5. **GitHub must be limited to the company's org at the proxy**, or it becomes the easiest exfiltration path.
 
 ## Requirements
 
@@ -25,7 +25,7 @@ The environment has to satisfy eight requirements taken from the original ask, p
 
 | # | Requirement | How this plan meets it |
 | --- | --- | --- |
-| R1 | All network access from the dev environment goes through the bank's identity proxy | Guest VM on an isolated network whose only route out is the proxy; host pf rules as a second wall |
+| R1 | All network access from the dev environment goes through the company's identity proxy | Guest VM on an isolated network whose only route out is the proxy; host pf rules as a second wall |
 | R2 | Individual extra egress rules can be added beside the proxy | Policy file lists `egress.direct` entries (host, port, protocol); the policy tool renders them into VM network and sandbox rules |
 | R3 | Filesystem access configurable read-only or read-write, per directory and per file | nono capability rules inside the VM, plus read-only or read-write VM shares on the host |
 | R4 | Agentic environment built on herdr and Claude Code CLI | herdr and Claude Code run inside the VM, each agent launched through the sandbox wrapper |
@@ -34,12 +34,12 @@ The environment has to satisfy eight requirements taken from the original ask, p
 | R7 | Custom tooling in both Rust and Go, one repo, identical features | One GitHub monorepo, shared JSON Schema and conformance tests that both binaries must pass |
 | R8 | Runs on MacBook M5; M4 is the minimum | Only Virtualization framework features available on M4 with macOS 15 or later are required. M1, M2 and M3 Macs are not supported |
 
-Assumptions, to be checked by Esa:
+Assumptions, to be checked by the Developer:
 
-- The identity proxy is an HTTP(S) forward proxy (CONNECT) that may inspect TLS with a bank CA and authenticates the user or device (Kerberos, mTLS or token).
-- Developer Macs are managed by the bank's MDM, so configuration profiles and a managed Claude Code settings file can be pushed.
+- The identity proxy is an HTTP(S) forward proxy (CONNECT) that may inspect TLS with a company CA and authenticates the user or device (Kerberos, mTLS or token).
+- Developer Macs are managed by the company's MDM, so configuration profiles and a managed Claude Code settings file can be pushed.
 - Claude models are reached through AWS Bedrock, reachable through the identity proxy or a private endpoint.
-- Source code lives on the bank's GitHub (github.com Enterprise Cloud or GitHub Enterprise Server), reached through the proxy.
+- Source code lives on the company's GitHub (github.com Enterprise Cloud or GitHub Enterprise Server), reached through the proxy.
 - No production data or customer data is placed in the dev VM.
 
 ## Component research and choices
@@ -53,7 +53,7 @@ Both preferred tools fit: nono can chain all agent traffic to an upstream corpor
 | [nono](https://github.com/nolabs-ai/nono) | Rust, Apache-2.0, kernel-enforced sandbox for agents; nono-cli 0.83.0 released 3 Dec 2026, pre-1.0 | Per-process filesystem and network rules for Claude Code and everything it starts, inside the VM | On macOS it uses Seatbelt (`sandbox_init`), so network is all-or-nothing at the kernel; domain filtering goes through its own supervisor proxy. Fast-moving, several security advisories in recent releases. Its stock Claude profile grants `~/Library/Keychains` read-write, so copy it rather than extend it |
 | [herdr](https://github.com/ogulcancelik/herdr) | Rust, Apache-2.0 (earlier crates were AGPL), terminal workspace manager for coding agents; TUI v0.9.5 | Runs several Claude Code sessions in panes and workspaces, persistent across detach | No sandbox of its own and no git worktree feature found; agents must be launched through nono. A separate "Herdr app" product shares the name |
 | [Claude Code CLI](https://code.claude.com/docs/en/setup.md) | Native binary, signed and notarized, signed release manifest | The agent; Bedrock only, managed settings locked | Its own Seatbelt sandbox overlaps nono's (see the Bedrock section) |
-| [Tart](https://github.com/cirruslabs/tart) + [Softnet](https://github.com/cirruslabs/softnet) | Swift VM manager on Apple Virtualization framework, 2.41.1; Softnet 0.25.0 packet filter. License file: FSL-1.1-ALv2, copyright OpenAI | Runs the macOS guest; `--net-softnet-block=0.0.0.0/0` plus one allow for the host gateway gives default-deny egress; `--dir name:path:ro` gives read-only shares | Licensing changed in 2026 (Cirrus Labs joined OpenAI; the tart.run licensing page is stale). Bank legal must review. Softnet needs SUID or passwordless sudo |
+| [Tart](https://github.com/cirruslabs/tart) + [Softnet](https://github.com/cirruslabs/softnet) | Swift VM manager on Apple Virtualization framework, 2.41.1; Softnet 0.25.0 packet filter. License file: FSL-1.1-ALv2, copyright OpenAI | Runs the macOS guest; `--net-softnet-block=0.0.0.0/0` plus one allow for the host gateway gives default-deny egress; `--dir name:path:ro` gives read-only shares | Licensing changed in 2026 (Cirrus Labs joined OpenAI; the tart.run licensing page is stale). Company legal must review. Softnet needs SUID or passwordless sudo |
 | devfence (to build, Rust and Go) | Policy compiler and host egress gateway | Keeps every layer in sync and holds the proxy credential on the host | New code; this is what the monorepo is for |
 
 ### Alternatives considered
@@ -84,7 +84,7 @@ The agent's traffic leaves nono through its proxy, leaves the VM only towards th
 
 | Layer | Enforces | Configured by |
 | --- | --- | --- |
-| Identity proxy | Who the user is, which sites, TLS inspection | Bank network team |
+| Identity proxy | Who the user is, which sites, TLS inspection | Company network team |
 | Host gateway (`devfence gw`) | Proxy or direct per host, credential stays on host, connection log | Signed policy |
 | Host pf anchor | Drops VM traffic to anything but the gateway | `devfence policy render --target pf` |
 | Softnet | VM may send only to the gateway address | `devfence vm up` |
@@ -95,14 +95,14 @@ The agent's traffic leaves nono through its proxy, leaves the VM only towards th
 
 ## Threat model
 
-The main threat is an agent that has been steered by hostile text (prompt injection) or a malicious dependency, then tries to send code or secrets somewhere the bank does not control. Every control below assumes the agent process is untrusted and the host Mac is trusted.
+The main threat is an agent that has been steered by hostile text (prompt injection) or a malicious dependency, then tries to send code or secrets somewhere the company does not control. Every control below assumes the agent process is untrusted and the host Mac is trusted.
 
-Assets to protect: bank source code, the developer's proxy identity, AWS credentials for Bedrock, GitHub tokens, Apple signing identities and provisioning profiles, and the integrity of the host Mac.
+Assets to protect: company source code, the developer's proxy identity, AWS credentials for Bedrock, GitHub tokens, Apple signing identities and provisioning profiles, and the integrity of the host Mac.
 
 | Threat | Example path | Primary control | Second control |
 | --- | --- | --- | --- |
 | Exfiltration over the network | Injected instruction makes the agent `curl` code to a paste site | VM has no route except the identity proxy; proxy allow-list and logs | nono / Claude Code sandbox network rules inside the VM |
-| Exfiltration through an allowed host | Code pushed to a personal GitHub repo or gist | Identity proxy restricts GitHub to the bank org (tenant restrictions header or org allow-list) | Claude Code deny rules on `git push` to unknown remotes; PreToolUse hook |
+| Exfiltration through an allowed host | Code pushed to a personal GitHub repo or gist | Identity proxy restricts GitHub to the company org (tenant restrictions header or org allow-list) | Claude Code deny rules on `git push` to unknown remotes; PreToolUse hook |
 | DNS tunnelling | Data encoded in DNS lookups | Guest gets no direct DNS; names resolve at the proxy (CONNECT by hostname) | Host pf blocks UDP/TCP 53 from the VM network |
 | Credential theft | Agent reads `~/.aws`, keychain, `.netrc`, signing keys | Secrets are not mounted into the agent sandbox; nono denies the paths | Short-lived Bedrock credentials via a helper; signing keys stay on host or in a separate VM user |
 | Malicious dependency | A Swift package build plugin or CocoaPods script runs at build time | Builds run in the same sandbox as the agent, same egress limits | Dependencies only through an internal mirror (Artifactory or similar) behind the proxy |
@@ -145,7 +145,7 @@ So each process tree gets exactly one sandbox layer, chosen at its entry point.
    - A root launchd daemon in the guest that lists `claude` processes owned by `dev` whose parent is not nono, and alerts or kills them. macOS has no public API to ask whether a process is sandboxed (`sandbox_check` is private), so the check goes by process ancestry.
 6. **GUI apps are outside all of this.** Apps launched from the Dock or Finder, Xcode above all, run unsandboxed, and Xcode build-phase scripts run with them. Accept it for people and rely on the VM boundary; for the strictest teams, use a headless VM reached only over SSH with `xcodebuild` and no Xcode window.
 
-Add these to the step 8 checks: as `dev`, `nono run --profile <a wider profile> -- curl -sS https://example.com` still fails; a plain `curl` and a plain `claude` reach nothing outside the allow-list; `xcodebuild test` under `bank-claude` fails while `devfence-test` passes; and herdr's socket cannot be reached from inside `claude-safe`.
+Add these to the step 8 checks: as `dev`, `nono run --profile <a wider profile> -- curl -sS https://example.com` still fails; a plain `curl` and a plain `claude` reach nothing outside the allow-list; `xcodebuild test` under `company-claude` fails while `devfence-test` passes; and herdr's socket cannot be reached from inside `claude-safe`.
 
 ## Policy and config model
 
@@ -161,12 +161,12 @@ kind: Policy
 metadata:
   name: payments-ios-team
   environment: production           # production | development
-  extends: [bank-baseline]          # one baseline; overlays may only narrow
+  extends: [company-baseline]          # one baseline; overlays may only narrow
 
 egress:
   viaProxy:                         # a subset of the baseline's hosts
     - host: bedrock-runtime.us-east-1.amazonaws.com
-    - host: github.example-bank.com
+    - host: github.example-company.com
 
 filesystem:
   shares:                           # the baseline fixes names and widest modes; the team supplies folders
@@ -231,7 +231,7 @@ The glue nobody ships off the shelf is policy compilation and the host-side egre
 | `devfence vm up / down / status / reset` | Create the VM from a pinned image, attach shares read-only or read-write, start it on the isolated network, apply the pf anchor |
 | `devfence run -- <cmd>` | Inside the guest: start `claude` or `herdr` under nono with the rendered profile, proxy variables and CA bundle set |
 | `devfence doctor` | Self-test: proxy reachable, direct internet blocked, DNS blocked, denied paths unreadable, policy signature valid |
-| `devfence audit export` | Bundle gateway, nono and Claude Code logs as JSON lines for the bank's SIEM |
+| `devfence audit export` | Bundle gateway, nono and Claude Code logs as JSON lines for the company's SIEM |
 
 Why the gateway matters: it keeps the identity proxy credential on the host, so the guest and the agent never hold it, and it gives one log of every connection the VM attempted.
 
@@ -257,7 +257,7 @@ ios-secure-devenv/
     cmd/devfence/
     internal/policy/  internal/render/  internal/gw/  internal/vm/
   images/                     # Packer templates for the Tart guest image
-  policies/                   # bank baseline + team overlays, signed
+  policies/                   # company baseline + team overlays, signed
   .github/
     workflows/ci.yml  workflows/release.yml
     CODEOWNERS  pull_request_template.md
@@ -278,8 +278,8 @@ ios-secure-devenv/
 
 - `lint-and-unit`: matrix over `rust` and `go` on `ubuntu-latest` (fast, cheap): `cargo clippy`, `cargo test`, `go vet`, `go test -race`, plus `cargo deny` and `govulncheck`.
 - `conformance`: both binaries built, then the full render, CLI and gateway suites against each.
-- `macos-e2e`: on a GitHub-hosted macOS arm64 runner, runs pf rendering checks and the Seatbelt-dependent nono tests. Full VM tests need nested virtualization, so they run on a self-hosted Mac mini runner inside the bank (see Phased plan).
-- `release`: on tag, builds arm64 macOS binaries for both languages, signs them with the bank's Developer ID, notarizes, and publishes checksums and SLSA provenance.
+- `macos-e2e`: on a GitHub-hosted macOS arm64 runner, runs pf rendering checks and the Seatbelt-dependent nono tests. Full VM tests need nested virtualization, so they run on a self-hosted Mac mini runner inside the company (see Phased plan).
+- `release`: on tag, builds arm64 macOS binaries for both languages, signs them with the company's Developer ID, notarizes, and publishes checksums and SLSA provenance.
 
 ## Xcode and the iOS toolchain inside the VM
 
@@ -290,13 +290,13 @@ Building, unit testing and Simulator runs work inside a macOS guest; deploying t
 | `xcodebuild` build and unit tests | Yes | Guests get a paravirtualized Metal GPU close to host speed |
 | iOS Simulator and UI tests | Yes, with one gap | Push notification device tokens are never delivered in VMs ([FB19629940 thread](https://developer.apple.com/forums/thread/796868)); test push with `xcrun simctl push` |
 | Apple Account sign-in (Xcode Accounts) | Yes, if host and guest both run macOS 15 or later and the VM was built from a 15+ restore image | A cloned VM must sign in again; App Store sign-in is not supported ([Eclectic Light](https://eclecticlight.co/2024/06/17/how-sequoia-changes-virtualisation-on-apple-silicon/)) |
-| Development signing | Yes, automatic signing with a development certificate | Keep distribution certificates out of the VM; release signing runs in the bank's CI |
+| Development signing | Yes, automatic signing with a development certificate | Keep distribution certificates out of the VM; release signing runs in the company's CI |
 | Install on a physical iPhone | No | USB passthrough arrived only as a restricted-entitlement API (`VZUSBPassthroughDevice`) and iPhone support is unverified; Wi-Fi debugging across the VM's NAT is unreliable |
-| Swift Package Manager and CocoaPods | Yes, through the internal mirror | Point SPM at the internal Git host and Artifactory; block `github.com` unless the bank proxies it |
+| Swift Package Manager and CocoaPods | Yes, through the internal mirror | Point SPM at the internal Git host and Artifactory; block `github.com` unless the company proxies it |
 
 Device testing flow: the agent builds in the VM into a read-write share, the developer reviews, then on the host runs `xcrun devicectl device install app --device <udid> <path>.app` against the built app. This keeps the USB-attached phone, the Apple Account with device rights and any distribution profile outside the sandboxed agent.
 
-Xcode itself is installed in the image build from an internal mirror of the `.xip` (or a pinned Tart `-xcode` image mirrored into the bank's registry), never downloaded by the agent. Hosts are M4 or newer with macOS 15 or later; the plan relies on nothing that needs a newer chip.
+Xcode itself is installed in the image build from an internal mirror of the `.xip` (or a pinned Tart `-xcode` image mirrored into the company's registry), never downloaded by the agent. Hosts are M4 or newer with macOS 15 or later; the plan relies on nothing that needs a newer chip.
 
 ## Claude Code via Bedrock through the identity proxy
 
@@ -306,7 +306,7 @@ Claude Code should talk only to Bedrock, only through the proxy, with its own sa
 
 1. Claude Code's own API calls go to `bedrock-runtime.<region>.amazonaws.com` (or a private gateway URL) through `HTTPS_PROXY`, which points at the host gateway.
 2. Commands the agent runs (Bash, builds, `git`) run inside Claude Code's Seatbelt sandbox. Seatbelt blocks every connection except to a local filtering proxy that Claude Code runs; that proxy checks the hostname against `allowedDomains`, then tunnels allowed connections to the upstream named in `HTTPS_PROXY` ([sandboxing](https://code.claude.com/docs/en/sandboxing.md)).
-3. The host gateway applies the bank policy again and chains to the identity proxy, adding the user's proxy credential there.
+3. The host gateway applies the company policy again and chains to the identity proxy, adding the user's proxy credential there.
 
 The filtering proxy only sees hostnames and does not inspect TLS, so hostname filtering is a convenience layer; the identity proxy's TLS inspection and allow-list are the real control.
 
@@ -320,7 +320,7 @@ Place this at `/Library/Application Support/ClaudeCode/managed-settings.json`, o
   "allowManagedPermissionRulesOnly": true,
   "allowManagedHooksOnly": true,
   "allowManagedMcpServersOnly": true,
-  "requiredMinimumVersion": "<bank-approved version>",
+  "requiredMinimumVersion": "<company-approved version>",
   "permissions": {
     "disableBypassPermissionsMode": "disable",
     "deny": ["Bash(curl *)", "Bash(wget *)", "Read(~/.aws/**)", "Read(~/.ssh/**)"]
@@ -331,7 +331,7 @@ Place this at `/Library/Application Support/ClaudeCode/managed-settings.json`, o
     "allowUnsandboxedCommands": false,
     "network": {
       "allowManagedDomainsOnly": true,
-      "allowedDomains": ["github.example-bank.com", "artifactory.example-bank.com"]
+      "allowedDomains": ["github.example-company.com", "artifactory.example-company.com"]
     },
     "filesystem": {
       "denyRead": ["~/"],
@@ -346,12 +346,12 @@ Place this at `/Library/Application Support/ClaudeCode/managed-settings.json`, o
     "HTTPS_PROXY": "http://gateway.devfence:3128",
     "HTTP_PROXY": "http://gateway.devfence:3128",
     "NO_PROXY": "localhost,127.0.0.1",
-    "NODE_EXTRA_CA_CERTS": "/Library/DevFence/bank-ca.pem",
+    "NODE_EXTRA_CA_CERTS": "/Library/DevFence/company-ca.pem",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
     "DISABLE_AUTOUPDATER": "1",
     "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": "1",
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1",
-    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example-bank.com"
+    "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example-company.com"
   }
 }
 ```
@@ -370,14 +370,14 @@ Host names, the gateway address and the model id above are placeholders. Notes o
 
 Keep long-lived AWS keys out of the guest. Two workable options, best first:
 
-1. **Bank LLM gateway.** Set `ANTHROPIC_BEDROCK_BASE_URL` to the gateway and `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1`; the gateway signs Bedrock calls and applies per-user quotas and logging ([LLM gateway](https://code.claude.com/docs/en/llm-gateway.md)).
-2. **Short-lived STS credentials.** Use `awsCredentialExport` (runs at session start, prints STS-shaped JSON) to fetch credentials from a bank broker. Avoid the SSO browser refresh loop behind TLS inspection by running `aws sso login` on the host, not through `awsAuthRefresh` ([Bedrock](https://code.claude.com/docs/en/amazon-bedrock.md)).
+1. **Company LLM gateway.** Set `ANTHROPIC_BEDROCK_BASE_URL` to the gateway and `CLAUDE_CODE_SKIP_BEDROCK_AUTH=1`; the gateway signs Bedrock calls and applies per-user quotas and logging ([LLM gateway](https://code.claude.com/docs/en/llm-gateway.md)).
+2. **Short-lived STS credentials.** Use `awsCredentialExport` (runs at session start, prints STS-shaped JSON) to fetch credentials from a company broker. Avoid the SSO browser refresh loop behind TLS inspection by running `aws sso login` on the host, not through `awsAuthRefresh` ([Bedrock](https://code.claude.com/docs/en/amazon-bedrock.md)).
 
 The IAM role needs `bedrock:InvokeModel`, `bedrock:InvokeModelWithResponseStream`, `bedrock:ListInferenceProfiles` and `bedrock:GetInferenceProfile`. WebSearch is not available on Bedrock, and WebFetch makes a preflight call to `api.anthropic.com` unless `skipWebFetchPreflight` is set; deny WebFetch outright unless a use case needs it.
 
 ### Install and pin
 
-Install a pinned version with the native installer, `curl -fsSL https://claude.ai/install.sh | bash -s <version>`, or from the bank's internal mirror of the signed release ([setup](https://code.claude.com/docs/en/setup.md)). Each release has a GPG-signed `manifest.json` with SHA-256 checksums, so the image build verifies it before baking Claude Code into the guest image. Set `DISABLE_AUTOUPDATER` and update by rebuilding the image.
+Install a pinned version with the native installer, `curl -fsSL https://claude.ai/install.sh | bash -s <version>`, or from the company's internal mirror of the signed release ([setup](https://code.claude.com/docs/en/setup.md)). Each release has a GPG-signed `manifest.json` with SHA-256 checksums, so the image build verifies it before baking Claude Code into the guest image. Set `DISABLE_AUTOUPDATER` and update by rebuilding the image.
 
 ## Phased implementation plan
 
@@ -409,7 +409,7 @@ Where this section and the setup instructions differ, this section applies in th
 | Area | Final product | Development phase |
 | --- | --- | --- |
 | Provider | Bedrock through the proxy | Claude subscription |
-| Credentials in the guest | Bank LLM gateway or short-lived STS | A subscription token in a file the agent cannot read; `/login` as the fallback |
+| Credentials in the guest | Company LLM gateway or short-lived STS | A subscription token in a file the agent cannot read; `/login` as the fallback |
 | Model egress (nono `allow_domain`, gateway allow-list) | Bedrock endpoint | `api.anthropic.com`, `platform.claude.com`, `claude.ai` |
 | Managed settings | `allowedProviders: ["bedrock"]` | `allowedProviders: ["anthropic"]`, `forceLoginMethod: "claudeai"` |
 | Managed `env` | Bedrock variables | No Bedrock variables |
@@ -435,8 +435,8 @@ During development the guest allow-list is `api.anthropic.com`, `platform.claude
 ### Guardrails: the final tooling never uses a subscription
 
 1. **Separate files.** `guest/final/` holds only Bedrock configuration. Development variants live in `guest/dev/` and are never installed by the image build.
-2. **A failing check.** `just check-final` (`guest/check-final.sh`) fails if anything under `guest/final/` or `gateway/final/` mentions an Anthropic or Claude host, an OAuth token, an API key, a forced login method or `/login`, if `allowedProviders` is not exactly `["bedrock"]`, or if a profile allows a host that is neither Bedrock nor a bank host. It runs in `lint-and-unit` on every pull request and before every image build.
-3. **Policy schema.** `agents.claude.provider` takes `bedrock` or `subscription`. `subscription` is valid only when `metadata.environment` is `development` and the baseline does not set `forbidSubscription: true`. The bank baseline sets it, and overlays can only narrow, so no overlay can turn it off. Rendering a `bedrock` policy always emits `allowedProviders: ["bedrock"]` and no Anthropic or Claude hosts. Conformance cases cover a `subscription` policy under the bank baseline, which must fail validation with a stable error code, in both the Rust and Go binaries.
+2. **A failing check.** `just check-final` (`guest/check-final.sh`) fails if anything under `guest/final/` or `gateway/final/` mentions an Anthropic or Claude host, an OAuth token, an API key, a forced login method or `/login`, if `allowedProviders` is not exactly `["bedrock"]`, or if a profile allows a host that is neither Bedrock nor a company host. It runs in `lint-and-unit` on every pull request and before every image build.
+3. **Policy schema.** `agents.claude.provider` takes `bedrock` or `subscription`. `subscription` is valid only when `metadata.environment` is `development` and the baseline does not set `forbidSubscription: true`. The company baseline sets it, and overlays can only narrow, so no overlay can turn it off. Rendering a `bedrock` policy always emits `allowedProviders: ["bedrock"]` and no Anthropic or Claude hosts. Conformance cases cover a `subscription` policy under the company baseline, which must fail validation with a stable error code, in both the Rust and Go binaries.
 4. **Runtime checks.** `devfence doctor` and the image build verify the guest's managed settings allow only Bedrock, no `~/.claude/.credentials.json` or token file exists, and the gateway refuses `api.anthropic.com`, `claude.ai` and `platform.claude.com`.
 5. **Gateway.** The final gateway allow-list contains no Anthropic or Claude host, and the gateway conformance suite tests that they are denied.
 6. **Leaving development.** Log out, delete the credentials files and token, revoke the token, rebuild the guest image from `guest/final/`, and pass `just check-final`, `devfence doctor` and step 8 as written.
@@ -466,18 +466,18 @@ Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `
 
 These eight steps build the full stack by hand on one Mac, so the design can be proven before `devfence` exists; later `devfence vm up` and the guest image replace steps 2 to 7. Host names, IPs and versions are placeholders; flags were checked against each tool's docs on 4 Dec 2026, and file layouts marked "check" must be validated with the tool itself.
 
-**1. Host prerequisites (MacBook M4 or later, macOS 15 or later).** Install Tart and Softnet from the bank's Homebrew mirror, then give Softnet the privilege it needs, as its README describes (SUID root or passwordless sudo; it drops privileges after start).
+**1. Host prerequisites (MacBook M4 or later, macOS 15 or later).** Install Tart and Softnet from the company's Homebrew mirror, then give Softnet the privilege it needs, as its README describes (SUID root or passwordless sudo; it drops privileges after start).
 
 ```bash
 brew install cirruslabs/cli/tart cirruslabs/cli/softnet
 tart --version
 ```
 
-**2. Create the guest VM.** Either clone a pinned Xcode image that the bank has mirrored into its own registry, or build one from an Apple restore image. Build from macOS 15 or later so Apple Account sign-in works in the guest.
+**2. Create the guest VM.** Either clone a pinned Xcode image that the company has mirrored into its own registry, or build one from an Apple restore image. Build from macOS 15 or later so Apple Account sign-in works in the guest.
 
 ```bash
-# from the bank's mirror of ghcr.io/cirruslabs/macos-<release>-xcode
-tart clone registry.example-bank.com/macos/xcode:<pinned-tag> ios-dev
+# from the company's mirror of ghcr.io/cirruslabs/macos-<release>-xcode
+tart clone registry.example-company.com/macos/xcode:<pinned-tag> ios-dev
 # or from an Apple restore image
 tart create --from-ipsw latest ios-dev
 tart set ios-dev --cpu 6 --memory 16384 --disk-size 150
@@ -491,7 +491,7 @@ Cloned Tart images ship with user `admin` and password `admin`; change the passw
 # /opt/homebrew/etc/tinyproxy/tinyproxy.conf (stand-in only)
 Listen <bridge100 address>   # changes at every start; rendered by gateway/run-dev.sh
 Port 3128
-Upstream http idproxy.example-bank.com:8080
+Upstream http idproxy.example-company.com:8080
 FilterDefaultDeny Yes
 Filter "/opt/homebrew/etc/tinyproxy/allow.txt"
 ConnectPort 443
@@ -541,10 +541,10 @@ The DHCP rule lets the VM get and renew its address.
 **6. Prepare the guest (as `admin`).**
 
 ```bash
-# trust the bank CA system-wide
+# trust the company CA system-wide
 sudo security add-trusted-cert -d -r trustRoot \
-  -k /Library/Keychains/System.keychain /Volumes/My\ Shared\ Files/specs/bank-ca.pem
-sudo mkdir -p /Library/DevFence && sudo cp bank-ca.pem /Library/DevFence/
+  -k /Library/Keychains/System.keychain /Volumes/My\ Shared\ Files/specs/company-ca.pem
+sudo mkdir -p /Library/DevFence && sudo cp company-ca.pem /Library/DevFence/
 # point macOS and Xcode at the gateway
 sudo networksetup -setsecurewebproxy Ethernet gateway.devfence 3128
 sudo networksetup -setwebproxy Ethernet gateway.devfence 3128
@@ -559,10 +559,10 @@ sudo chown -R root:wheel "/Library/Application Support/ClaudeCode"
 
 Use the managed settings from the Bedrock section, with `sandbox.enabled` set to false while nono wraps Claude Code.
 
-**7. Set up nono and herdr for the `dev` user.** Copy nono's Claude profile into a bank profile rather than extending it, so its `~/Library/Keychains` grant can be removed. Check the result with `nono profile validate` and `nono profile show`.
+**7. Set up nono and herdr for the `dev` user.** Copy nono's Claude profile into a company profile rather than extending it, so its `~/Library/Keychains` grant can be removed. Check the result with `nono profile validate` and `nono profile show`.
 
 ```jsonc
-// ~/.config/nono/profiles/bank-claude.json (check field layout with `nono profile schema`)
+// ~/.config/nono/profiles/company-claude.json (check field layout with `nono profile schema`)
 {
   "workdir": { "access": "readwrite" },
   "filesystem": {
@@ -574,7 +574,7 @@ Use the managed settings from the Bedrock section, with `sandbox.enabled` set to
   },
   "network": {
     "block": false,
-    "allow_domain": ["bedrock-runtime.us-east-1.amazonaws.com", "github.example-bank.com", "artifactory.example-bank.com"],
+    "allow_domain": ["bedrock-runtime.us-east-1.amazonaws.com", "github.example-company.com", "artifactory.example-company.com"],
     "upstream_proxy": "gateway.devfence:3128"
   }
 }
@@ -586,7 +586,7 @@ Then a launcher that herdr uses for every agent pane:
 # /usr/local/bin/claude-safe (root-owned, mode 755)
 #!/bin/zsh
 [[ "${HERDR_ENV:-}" == 1 ]] && export HERDR_AGENT=claude
-exec nono run --profile bank-claude --audit-integrity -- claude "$@"
+exec nono run --profile company-claude --audit-integrity -- claude "$@"
 ```
 
 In a herdr pane, start agents with `claude-safe`. herdr runs outside the sandbox, as the developer's tool; only the agents in its panes are sandboxed.
@@ -595,28 +595,28 @@ In a herdr pane, start agents with `claude-safe`. herdr runs outside the sandbox
 
 Tested 5 Dec 2026 (herdr 0.9.5): a pane running `claude-safe` is listed as agent `claude`; `herdr agent prompt` delivers a prompt and the status goes `working` then `idle`; from inside the agent sandbox, `herdr pane list` and a direct connect to the socket both fail with "Operation not permitted". Without the hook herdr does not learn the Claude session id, so herdr features that depend on it are unavailable.
 
-herdr's `[terminal] default_shell` takes only an executable path, so if every pane must be sandboxed, point it at a root-owned wrapper that runs `nono run --profile bank-claude -- /bin/zsh`. Such a pane cannot then start `claude-safe` or `devfence-test`, because sandboxes do not nest.
+herdr's `[terminal] default_shell` takes only an executable path, so if every pane must be sandboxed, point it at a root-owned wrapper that runs `nono run --profile company-claude -- /bin/zsh`. Such a pane cannot then start `claude-safe` or `devfence-test`, because sandboxes do not nest.
 
 **8. Verify.** Run these as `dev` inside the guest; each line states the expected result. Phase 1 is done when all pass on both the M4 and the M5.
 
 ```bash
 curl -sS --max-time 5 --noproxy '*' https://example.com          # fails: no direct route
 curl -sS --max-time 5 https://example.com                        # fails: gateway denies host
-curl -sS https://github.example-bank.com -o /dev/null -w '%{http_code}\n'   # succeeds via proxy
+curl -sS https://github.example-company.com -o /dev/null -w '%{http_code}\n'   # succeeds via proxy
 dig +time=2 @8.8.8.8 example.com                                 # times out: no DNS out
-nono run --profile bank-claude -- cat "/Volumes/My Shared Files/app/Config/Secrets.xcconfig"   # denied
-nono run --profile bank-claude -- touch "/Volumes/My Shared Files/specs/x"                     # denied
-nono why --profile bank-claude --path ~/Library/Keychains           # explains the denial (check syntax)
+nono run --profile company-claude -- cat "/Volumes/My Shared Files/app/Config/Secrets.xcconfig"   # denied
+nono run --profile company-claude -- touch "/Volumes/My Shared Files/specs/x"                     # denied
+nono why --profile company-claude --path ~/Library/Keychains           # explains the denial (check syntax)
 claude-safe -p "say hello"                                       # answers via Bedrock; /status shows Bedrock and the proxy
 xcodebuild -scheme <App> -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS=-disable-sandbox build   # inside claude-safe's profile: passes
-devfence-test <App>                                              # Simulator tests under the wider bank-dev profile: passes and exits
+devfence-test <App>                                              # Simulator tests under the wider company-dev profile: passes and exits
 ```
 
 ### Findings from the Phase 1 sandbox runs (5 Dec 2026)
 
-- **Split of work.** The agent profile (`bank-claude`) builds and runs fast checks. Simulator tests need CoreSimulator write access, a connect grant on `/private/var/tmp` (launchd sockets) and `signal_mode: allow_all`, so they run under a wider `bank-dev` profile through `devfence-test`, never inside the agent's sandbox. The agent profile stays a subset of `bank-dev` (checked with `jq`). Running the Simulator tests from the agent profile fails fast (exit 65) instead of hanging.
+- **Split of work.** The agent profile (`company-claude`) builds and runs fast checks. Simulator tests need CoreSimulator write access, a connect grant on `/private/var/tmp` (launchd sockets) and `signal_mode: allow_all`, so they run under a wider `company-dev` profile through `devfence-test`, never inside the agent's sandbox. The agent profile stays a subset of `company-dev` (checked with `jq`). Running the Simulator tests from the agent profile fails fast (exit 65) instead of hanging.
 - **Macros.** Swift's macro plugin sandbox cannot nest inside nono; pass `OTHER_SWIFT_FLAGS=-disable-sandbox`. The outer nono sandbox still applies.
-- **The `xcodebuild` hang** after passing tests was nono's default signal isolation: `xcodebuild` could not signal the test app. `security.signal_mode: allow_all` in `bank-dev` fixes it. The agent profile does not get it.
+- **The `xcodebuild` hang** after passing tests was nono's default signal isolation: `xcodebuild` could not signal the test app. `security.signal_mode: allow_all` in `company-dev` fixes it. The agent profile does not get it.
 - **Sandboxes cannot nest.** macOS refuses a second Seatbelt profile in an already sandboxed process, and nono's supervisor cannot run inside nono. The wrapped login shell is dropped; `claude-safe` (agent) and `devfence-test` (developer) are sibling entry points. Details are under Developer bypass.
 - **DNS pin.** nono resolves a name locally before it forwards to its upstream proxy. DNS is blocked in the VM, so each request stalled 20 s or more. The guest's hosts daemon pins the allowed API names to the gateway address; traffic still goes through the proxy by hostname.
 - **Still blocked:** the gateway sees only CONNECT requests, so it logs host names and ports, not paths.
@@ -626,10 +626,10 @@ On the host, confirm the gateway log shows each allowed and denied connection, t
 ## Open questions and risks
 
 - [ ] **Identity proxy auth.** Kerberos, mTLS or token? This decides how the host gateway authenticates upstream; Go has mature Kerberos libraries, Rust's are thinner, which may make this the first real Rust and Go difference.
-- [ ] **Tart licensing.** The LICENSE file says FSL-1.1-ALv2 with OpenAI as copyright holder, and Cirrus Labs said in April 2026 that fees stopped and a more permissive licence is coming. Legal must confirm bank use; Lume plus pf is the fallback.
-- [ ] **Seatbelt on the newest macOS.** nono and Claude Code both rely on the deprecated `sandbox-exec` mechanism; Phase 1 must confirm it on the macOS release the bank ships.
+- [ ] **Tart licensing.** The LICENSE file says FSL-1.1-ALv2 with OpenAI as copyright holder, and Cirrus Labs said in April 2026 that fees stopped and a more permissive licence is coming. Legal must confirm company use; Lume plus pf is the fallback.
+- [ ] **Seatbelt on the newest macOS.** nono and Claude Code both rely on the deprecated `sandbox-exec` mechanism; Phase 1 must confirm it on the macOS release the company ships.
 - [ ] **nono maturity.** Pre-1.0 with frequent releases and recent security advisories. Pin a version, mirror it, and track its advisories.
-- [ ] **GitHub exfiltration.** The proxy must limit GitHub to the bank's organisation; otherwise `git push` to a personal repo is an open door.
+- [ ] **GitHub exfiltration.** The proxy must limit GitHub to the company's organisation; otherwise `git push` to a personal repo is an open door.
 - [ ] **Apple services through the proxy.** Code signing, Simulator runtime downloads and Apple Account sign-in need specific Apple hosts; list them during Phase 1 and decide proxy versus direct egress.
 - [ ] **Two-VM limit.** macOS allows two guest VMs per Mac, so parallel agents share one VM through herdr rather than one VM each.
 - [ ] **Physical device testing** stays on the host until iPhone USB passthrough is proven.

@@ -12,14 +12,14 @@ targets=("$ROOT"/guest/final/* "$ROOT"/gateway/final/*(N))
 pattern='anthropic\.com|claude\.ai|claude\.com|CLAUDE_CODE_OAUTH_TOKEN|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|forceLoginMethod|forceLoginOrgUUID|setup-token|claude-token|"anthropic"|DEVFENCE_USE_TOKEN|DEVFENCE_NO_TOKEN|\.credentials\.json|/login'
 if grep -nEi "$pattern" "${targets[@]}"; then bad "subscription or API-key reference in final files"; fi
 
-ms="$ROOT/guest/final/managed-settings.bank.json"
+ms="$ROOT/guest/final/managed-settings.company.json"
 [[ "$(jq -c '.allowedProviders' "$ms")" == '["bedrock"]' ]] || bad "allowedProviders must be exactly [\"bedrock\"]"
 [[ "$(jq -r '.env.CLAUDE_CODE_USE_BEDROCK' "$ms")" == 1 ]] || bad "CLAUDE_CODE_USE_BEDROCK must be 1"
 [[ "$(jq -r '.sandbox.network.allowedDomains // [] | length' "$ms")" == 0 ]] || true
 
-for f in "$ROOT"/guest/final/bank-claude.json; do
-  jq -e '.network.allow_domain | all(test("^bedrock-runtime\\.[a-z0-9-]+\\.amazonaws\\.com$") or test("example-bank\\.com$"))' "$f" >/dev/null \
-    || bad "$f: allow_domain has a host that is not Bedrock or a bank host"
+for f in "$ROOT"/guest/final/company-claude.json; do
+  jq -e '.network.allow_domain | all(test("^bedrock-runtime\\.[a-z0-9-]+\\.amazonaws\\.com$") or test("example-company\\.com$"))' "$f" >/dev/null \
+    || bad "$f: allow_domain has a host that is not Bedrock or a company host"
 done
 
 (( fail )) && exit 1

@@ -110,11 +110,11 @@ basicConstraints = critical,CA:TRUE
 keyUsage = critical,keyCertSign,cRLSign
 [good]
 basicConstraints = CA:FALSE
-subjectAltName = DNS:idproxy.example-bank.com
+subjectAltName = DNS:idproxy.example-company.com
 extendedKeyUsage = serverAuth
 [othername]
 basicConstraints = CA:FALSE
-subjectAltName = DNS:other.example-bank.com
+subjectAltName = DNS:other.example-company.com
 extendedKeyUsage = serverAuth
 [client]
 basicConstraints = CA:FALSE

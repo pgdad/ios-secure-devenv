@@ -33,7 +33,7 @@
   "network": {
     "allow_domain": [
       "bedrock-runtime.us-east-1.amazonaws.com",
-      "github.example-bank.com",
+      "github.example-company.com",
       "ocsp.apple.com"
     ],
     "block": false,

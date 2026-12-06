@@ -11,7 +11,7 @@ files:
     egress:
       viaProxy:
       - {host: claude.ai}
-      - {host: github.example-bank.com}
+      - {host: github.example-company.com}
       direct:
       - host: ocsp.apple.com
         ports: [80, 443]
@@ -19,13 +19,13 @@ files:
         approvedBy: SEC-1
         expires: '2027-06-30'
     identityProxy:
-      url: https://idproxy.example-bank.com:8443
+      url: https://idproxy.example-company.com:8443
       auth: {type: mtls}
 upstream:
-  address: idproxy.example-bank.com:8443
+  address: idproxy.example-company.com:8443
   tls: {clientCert: required}
 tls: {ca: ca, client: good}
-listening: {policy: p, upstream: 'idproxy.example-bank.com:8443'}
+listening: {policy: p, upstream: 'idproxy.example-company.com:8443'}
 steps:
 - request: CONNECT claude.ai:443 HTTP/1.1
   expect: {status: 200, via: 'proxy claude.ai:443'}

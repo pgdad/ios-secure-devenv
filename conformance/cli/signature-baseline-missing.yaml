@@ -23,7 +23,7 @@ files:
 
       '}
   policies/base.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: base, environment: production}\n\
-      egress:\n  viaProxy: [{host: github.example-bank.com}]\n"}
+      egress:\n  viaProxy: [{host: github.example-company.com}]\n"}
 expect:
   exit: 4
   diagnostics:

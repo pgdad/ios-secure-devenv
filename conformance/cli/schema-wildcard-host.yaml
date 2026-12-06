@@ -8,7 +8,7 @@ files:
     kind: Policy
     metadata: { name: p, environment: development }
     egress:
-      viaProxy: [ { host: "*.example-bank.com" } ]
+      viaProxy: [ { host: "*.example-company.com" } ]
 expect:
   exit: 3
   diagnostics:
