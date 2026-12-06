@@ -1,0 +1,9 @@
+id: watch-uid-zero
+feature: watch
+args: [watch, --uid, '0', --ps, bin/ps]
+files: {}
+ps: {out: '  501     1     0 claude
+
+    '}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 1\n    }\n  ]\n}\n"}

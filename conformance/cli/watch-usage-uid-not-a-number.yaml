@@ -1,0 +1,6 @@
+id: watch-usage-uid-not-a-number
+feature: watch
+args: [watch, --uid, dev, --ps, bin/ps]
+files: {}
+ps: {out: "    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n"}
+expect: {exit: 2}

@@ -1,0 +1,9 @@
+id: watch-own-parent
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: '  501   501   502 claude
+
+    '}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 501\n    }\n  ]\n}\n"}

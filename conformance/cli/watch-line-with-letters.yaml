@@ -1,0 +1,7 @@
+id: watch-line-with-letters
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n  PID\
+    \  PPID   UID COMM\n"}
+expect: {exit: 12}

@@ -1,0 +1,8 @@
+id: watch-similar-names
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n  501\
+    \   400   502 claude-safe\n  502   400   502 /usr/local/bin/claudex\n  503   400   502 Claude\n  504   400 \
+    \  502 /Applications/claude/helper\n"}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

@@ -1,0 +1,8 @@
+id: watch-negative-pid
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: '  -5     1   502 claude
+
+    '}
+expect: {exit: 12}

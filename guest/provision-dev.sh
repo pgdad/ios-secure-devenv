@@ -23,7 +23,7 @@ POLICY="$ROOT/spec/examples/dev-baseline.yaml"
 
 "${SSH[@]}" "$TARGET" 'mkdir -p ~/devfence-setup && chmod 700 ~/devfence-setup'
 COPYFILE_DISABLE=1 tar -cf - -C "$ROOT/guest" configure-dev.sh \
-    -C "$ROOT/guest/common" devfence-gw-hosts com.devfence.gw-hosts.plist \
+    -C "$ROOT/guest/common" devfence-gw-hosts com.devfence.gw-hosts.plist devfence-watch com.devfence.watch.plist \
     -C "$ROOT/guest/dev" claude-safe devfence-test \
     -C "${BIN:h}" devfence -C "${POLICY:h}" dev-baseline.yaml |
   "${SSH[@]}" "$TARGET" 'tar -C ~/devfence-setup -xf -'

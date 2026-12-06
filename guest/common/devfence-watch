@@ -1,0 +1,30 @@
+#!/bin/zsh
+# Guest, both setups. Run by the root LaunchDaemon com.devfence.watch every few seconds.
+# Ends agent processes of user dev that were not started under the sandbox, and writes one
+# JSON line per event to /var/log/devfence-watch.jsonl. The judging is done by
+# `devfence watch` (spec/watch.md); this script only acts on what it reports.
+# It is the second check behind `devfence guard`, which makes Claude Code refuse to work
+# outside the sandbox in the first place.
+set -uo pipefail
+BIN=/usr/local/bin/devfence
+LOG=/var/log/devfence-watch.jsonl
+(( EUID == 0 )) || { echo "devfence-watch: must run as root" >&2; exit 1; }
+uid=$(/usr/bin/id -u dev 2>/dev/null) || exit 0     # no user dev yet
+now() { /bin/date -u +%Y-%m-%dT%H:%M:%SZ }
+log() { ( umask 022; print -r -- "$1" >> $LOG ) }
+
+report=$("$BIN" watch --uid "$uid" 2>/dev/null)
+code=$?
+case $code in
+  0) exit 0 ;;
+  11) ;;
+  *) log "$(/usr/bin/jq -cn --arg time "$(now)" --argjson code "$code" '{time: $time, event: "error", code: $code}')"; exit 1 ;;
+esac
+
+print -r -- "$report" | /usr/bin/jq -r '.unsandboxed[] | "\(.pid)\t\(.comm)"' | while IFS=$'\t' read -r pid comm; do
+  [[ "$pid" =~ '^[0-9]+$' ]] || continue
+  # the process id may have been given to another process since the list was read
+  [[ "$(/bin/ps -o comm= -p "$pid" 2>/dev/null)" == "$comm" ]] || continue
+  /bin/kill -KILL "$pid" 2>/dev/null && result=killed || result=kill-failed
+  log "$(/usr/bin/jq -cn --arg time "$(now)" --arg event "$result" --argjson pid "$pid" --arg comm "$comm" '{time: $time, event: $event, pid: $pid, comm: $comm}')"
+done

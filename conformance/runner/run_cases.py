@@ -183,6 +183,24 @@ exit "$(cat "$d/run.exit")"
 """
 
 
+FAKE_PS = """#!/bin/sh
+# Fake ps: prints ps.out when asked for the columns devfence watch reads.
+d=$(dirname "$0")
+[ "$*" = "-axo pid=,ppid=,uid=,comm=" ] || exit 9
+cat "$d/ps.out"
+exit "$(cat "$d/ps.exit")"
+"""
+
+
+def fake_ps(tmp, spec):
+    folder = pathlib.Path(tmp, "bin")
+    folder.mkdir(exist_ok=True)
+    (folder / "ps.out").write_bytes(bytes.fromhex(spec["hex"]) if "hex" in spec else spec.get("out", "").encode())
+    (folder / "ps.exit").write_text(str(spec.get("exit", 0)))
+    (folder / "ps").write_text(FAKE_PS)
+    (folder / "ps").chmod(0o755)
+
+
 def fake_tart(tmp, spec):
     folder = pathlib.Path(tmp, "bin")
     folder.mkdir()
@@ -261,6 +279,8 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
             fake_tart(tmp, case["tart"])
         if "nono" in case:
             fake_nono(tmp, case["nono"])
+        if "ps" in case:
+            fake_ps(tmp, case["ps"])
         gateway = None
         if "doctor" in case:
             gateway = doctor_setup(tmp, case["doctor"], case["args"][-1])

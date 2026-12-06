@@ -1,0 +1,9 @@
+id: watch-no-leading-spaces-and-wide-numbers
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: '1234567890 1 502 claude
+
+    '}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 1234567890,\n\
+    \      \"ppid\": 1\n    }\n  ]\n}\n"}

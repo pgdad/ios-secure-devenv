@@ -35,6 +35,11 @@ sudo install -o root -g wheel -m 755 "$HERE/devfence-gw-hosts" /usr/local/libexe
 sudo install -o root -g wheel -m 644 "$HERE/com.devfence.gw-hosts.plist" /Library/LaunchDaemons/com.devfence.gw-hosts.plist
 sudo launchctl bootout system/com.devfence.gw-hosts 2>/dev/null || true
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.devfence.gw-hosts.plist
+# ends agent processes of dev that were not started under the sandbox (spec/watch.md)
+sudo install -o root -g wheel -m 755 "$HERE/devfence-watch" /usr/local/libexec/devfence-watch
+sudo install -o root -g wheel -m 644 "$HERE/com.devfence.watch.plist" /Library/LaunchDaemons/com.devfence.watch.plist
+sudo launchctl bootout system/com.devfence.watch 2>/dev/null || true
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.devfence.watch.plist
 sleep 2; grep gateway.devfence /etc/hosts || echo "warning: gateway.devfence not set yet"
 
 echo "== 2/4 folders for dev"

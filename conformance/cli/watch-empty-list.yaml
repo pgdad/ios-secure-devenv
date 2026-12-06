@@ -1,0 +1,6 @@
+id: watch-empty-list
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: ''}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

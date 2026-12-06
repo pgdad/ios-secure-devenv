@@ -9,6 +9,7 @@
 #   trusted-keys                  public keys the policy must be signed with
 #   policy/<name>.yaml and .sig   the policy; its baseline and that .sig too, if it has one
 #   claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist
+#   devfence-watch com.devfence.watch.plist
 #   ca.pem                        the CA bundle, when the policy names one
 # Nothing here is rendered unless the signature checks pass.
 set -euo pipefail
@@ -23,7 +24,7 @@ esac
 [[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "bad policy name" >&2; exit 2; }
 [[ "$(sysctl -n kern.hv_vmm_present)" == 1 ]] || { echo "Not a VM; refusing to run." >&2; exit 1; }
 [[ "$(id -un)" == admin ]] || { echo "Run as admin." >&2; exit 1; }
-for f in devfence trusted-keys "policy/$name.yaml" "policy/$name.yaml.sig" claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist; do
+for f in devfence trusted-keys "policy/$name.yaml" "policy/$name.yaml.sig" claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist devfence-watch com.devfence.watch.plist; do
   [[ -s "$HERE/$f" ]] || { echo "missing $HERE/$f" >&2; exit 1; }
 done
 # sudo -v asks for a password even where sudo needs none, as in an image build
@@ -74,6 +75,11 @@ sudo install -o root -g wheel -m 755 "$HERE/devfence-gw-hosts" /usr/local/libexe
 sudo install -o root -g wheel -m 644 "$HERE/com.devfence.gw-hosts.plist" /Library/LaunchDaemons/com.devfence.gw-hosts.plist
 sudo launchctl bootout system/com.devfence.gw-hosts 2>/dev/null || true
 sudo launchctl bootstrap system /Library/LaunchDaemons/com.devfence.gw-hosts.plist
+# ends agent processes of dev that were not started under the sandbox (spec/watch.md)
+sudo install -o root -g wheel -m 755 "$HERE/devfence-watch" /usr/local/libexec/devfence-watch
+sudo install -o root -g wheel -m 644 "$HERE/com.devfence.watch.plist" /Library/LaunchDaemons/com.devfence.watch.plist
+sudo launchctl bootout system/com.devfence.watch 2>/dev/null || true
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.devfence.watch.plist
 for d in .claude work Library/Developer/Xcode/DerivedData; do
   sudo -u dev -H mkdir -p "/Users/dev/$d"
 done

@@ -9,3 +9,4 @@ mod schema;
 mod signature;
 mod value;
 pub mod vm;
+pub mod watch;

@@ -1,0 +1,6 @@
+id: watch-line-with-trailing-space-only
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  501     1   502 \n"}
+expect: {exit: 12}

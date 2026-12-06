@@ -1,0 +1,8 @@
+id: watch-two-found-sorted-by-pid
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  900     1   502 claude\n   50     1   502 claude\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 50,\n  \
+    \    \"ppid\": 1\n    },\n    {\n      \"comm\": \"claude\",\n      \"pid\": 900,\n      \"ppid\": 1\n    }\n\
+    \  ]\n}\n"}

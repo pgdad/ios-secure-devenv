@@ -1,0 +1,8 @@
+id: watch-sandbox-by-name-only-does-not-count
+feature: watch
+note: The sandbox is matched by its full path.
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  500     1   502 nono\n  501   500   502 claude\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 500\n    }\n  ]\n}\n"}

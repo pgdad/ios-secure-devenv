@@ -18,7 +18,8 @@ A policy carries a `serial`, and a Mac refuses one older than the newest it has 
 (`devfence policy accept`, rollback protection). `devfence vm reset` recreates the VM from the image the signed policy names (`vm.image`, a
 registry image pinned by digest), or from `--image` for a local image. `devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares,
 and `devfence run -- <command>` is the guest launcher that starts a command under nono.
-`devfence doctor` is the guest self-test: installed files match the policy, the gateway
+`devfence watch` reports agent processes that were not started under the sandbox; a root
+daemon in the guest runs it every 5 seconds and ends them. `devfence doctor` is the guest self-test: installed files match the policy, the gateway
 allows and refuses the right hosts, and direct connections and DNS are blocked. Both have been run inside the guest with the real nono.
 `devfence audit export` merges the gateway log and nono's session records into JSON lines
 for a SIEM; `just audit` collects both in the development setup.

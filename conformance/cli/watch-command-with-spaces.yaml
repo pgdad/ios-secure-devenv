@@ -1,0 +1,7 @@
+id: watch-command-with-spaces
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n  501\
+    \   400   502 /Applications/Some App.app/Contents/MacOS/Some App\n"}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

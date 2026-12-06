@@ -45,3 +45,7 @@ features:
     spec: [policy.md, cli.md]
     rust: done
     go: done
+  - id: watch
+    spec: [watch.md, cli.md]
+    rust: done
+    go: done

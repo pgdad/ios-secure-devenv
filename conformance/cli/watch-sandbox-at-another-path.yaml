@@ -1,0 +1,7 @@
+id: watch-sandbox-at-another-path
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  500     1   502 /Users/dev/bin/nono\n  501   500   502 claude\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 500\n    }\n  ]\n}\n"}

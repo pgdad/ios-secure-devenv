@@ -1,0 +1,10 @@
+id: watch-agent-is-itself-the-sandbox-path
+feature: watch
+note: Only ancestors count, not the process itself.
+args: [watch, --uid, '502', --ps, bin/ps, --sandbox, /x/claude]
+files: {}
+ps: {out: '  501     1   502 claude
+
+    '}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 1\n    }\n  ]\n}\n"}

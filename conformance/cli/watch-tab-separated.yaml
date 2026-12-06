@@ -1,0 +1,6 @@
+id: watch-tab-separated
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "501\t1\t502\tclaude\n"}
+expect: {exit: 12}

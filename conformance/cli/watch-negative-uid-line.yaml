@@ -1,0 +1,9 @@
+id: watch-negative-uid-line
+feature: watch
+note: macOS shows the user nobody as -2.
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: '  330     1    -2 /usr/libexec/dhcp6d
+
+    '}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

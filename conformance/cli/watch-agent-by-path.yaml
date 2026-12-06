@@ -1,0 +1,9 @@
+id: watch-agent-by-path
+feature: watch
+note: The name is the part after the last /.
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n  501\
+    \   400   502 /usr/local/bin/claude\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"/usr/local/bin/claude\",\n      \"\
+    pid\": 501,\n      \"ppid\": 400\n    }\n  ]\n}\n"}

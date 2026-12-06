@@ -1,0 +1,9 @@
+id: watch-other-agent-names
+feature: watch
+note: --agent replaces the default list.
+args: [watch, --uid, '502', --ps, bin/ps, --agent, codex, --agent, kiro-cli]
+files: {}
+ps: {out: "  501     1   502 claude\n  502     1   502 codex\n  503     1   502 /opt/bin/kiro-cli\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"codex\",\n      \"pid\": 502,\n  \
+    \    \"ppid\": 1\n    },\n    {\n      \"comm\": \"/opt/bin/kiro-cli\",\n      \"pid\": 503,\n      \"ppid\"\
+    : 1\n    }\n  ]\n}\n"}

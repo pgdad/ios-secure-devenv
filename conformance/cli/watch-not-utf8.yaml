@@ -1,0 +1,6 @@
+id: watch-not-utf8
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {hex: 2035303120312035303220636cff7564650a}
+expect: {exit: 12}

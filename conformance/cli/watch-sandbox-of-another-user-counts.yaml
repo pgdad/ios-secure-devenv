@@ -1,0 +1,6 @@
+id: watch-sandbox-of-another-user-counts
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  500     1     0 /opt/homebrew/bin/nono\n  501   500   502 claude\n"}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

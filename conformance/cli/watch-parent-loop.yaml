@@ -1,0 +1,8 @@
+id: watch-parent-loop
+feature: watch
+note: A loop in the list ends the walk.
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  501   502   502 claude\n  502   501   502 /bin/zsh\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 502\n    }\n  ]\n}\n"}

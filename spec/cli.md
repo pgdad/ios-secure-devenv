@@ -23,6 +23,7 @@ devfence vm up|status|down|reset   see vm.md
 devfence run             see run.md
 devfence doctor          see doctor.md
 devfence guard           see run.md
+devfence watch           see watch.md
 devfence audit export    see audit.md
 devfence version
 ```
@@ -57,6 +58,8 @@ devfence version
 | 8 | A check of `devfence run` failed (`run.md`) |
 | 9 | `devfence doctor` found a problem (`doctor.md`) |
 | 10 | An audit record is malformed (`audit.md`) |
+| 11 | `watch` found an agent process outside the sandbox (`watch.md`) |
+| 12 | `watch` could not read the process list (`watch.md`) |
 
 ## Diagnostics
 

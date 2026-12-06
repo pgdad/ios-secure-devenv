@@ -1,0 +1,9 @@
+id: watch-child-of-unsandboxed-agent
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n  501\
+    \   400   502 claude\n  502   501   502 claude\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 400\n    },\n    {\n      \"comm\": \"claude\",\n      \"pid\": 502,\n      \"ppid\": 501\n\
+    \    }\n  ]\n}\n"}

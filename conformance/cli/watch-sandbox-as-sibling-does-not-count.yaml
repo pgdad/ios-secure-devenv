@@ -1,0 +1,7 @@
+id: watch-sandbox-as-sibling-does-not-count
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "  500   400   502 /opt/homebrew/bin/nono\n  501   400   502 claude\n  400     1   502 /bin/zsh\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 400\n    }\n  ]\n}\n"}

@@ -1,0 +1,9 @@
+id: watch-agent-name-in-folder-with-spaces
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: '  501     1   502 /Users/dev/my tools/claude
+
+    '}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"/Users/dev/my tools/claude\",\n  \
+    \    \"pid\": 501,\n      \"ppid\": 1\n    }\n  ]\n}\n"}

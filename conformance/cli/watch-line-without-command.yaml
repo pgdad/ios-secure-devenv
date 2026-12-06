@@ -1,0 +1,8 @@
+id: watch-line-without-command
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: '  501     1   502
+
+    '}
+expect: {exit: 12}

@@ -11,6 +11,9 @@ fn main() {
     if args.first().is_some_and(|a| a == "audit") {
         std::process::exit(devfence_core::audit::main(&args[1..]));
     }
+    if args.first().is_some_and(|a| a == "watch") {
+        std::process::exit(devfence_core::watch::main(&args[1..]));
+    }
     if args.first().is_some_and(|a| a == "guard") {
         std::process::exit(devfence_core::run::guard(&args[1..]));
     }

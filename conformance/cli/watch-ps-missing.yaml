@@ -1,0 +1,5 @@
+id: watch-ps-missing
+feature: watch
+args: [watch, --uid, '502', --ps, bin/no-such-program]
+files: {}
+expect: {exit: 12}

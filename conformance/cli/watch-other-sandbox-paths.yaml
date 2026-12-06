@@ -1,0 +1,7 @@
+id: watch-other-sandbox-paths
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps, --sandbox, /usr/local/bin/nono, --sandbox, /opt/sandbox/run]
+files: {}
+ps: {out: "  500     1   502 /usr/local/bin/nono\n  501   500   502 claude\n  600     1   502 /opt/sandbox/run\n\
+    \  601   600   502 claude\n"}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

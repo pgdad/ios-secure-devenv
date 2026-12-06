@@ -1,0 +1,6 @@
+id: watch-empty-lines-skipped
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps]
+files: {}
+ps: {out: "\n    1     0     0 /sbin/launchd\n  330     1     0 /usr/libexec/logd\n  400     1   502 /bin/zsh\n\n"}
+expect: {exit: 0, stdout: "{\n  \"unsandboxed\": []\n}\n"}

@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Shell syntax
         run: |
-          for f in *.sh gateway/*.sh guest/*.sh tools/*.sh images/*.sh host/*.sh host/bin/devfence-up host/libexec/pf-sync host/libexec/bridge-net host/scripts/postinstall guest/common/devfence-gw-hosts guest/dev/claude-safe guest/dev/devfence-test guest/final/claude-safe guest/final/devfence-test guest/final/install.sh; do
+          for f in *.sh gateway/*.sh guest/*.sh tools/*.sh images/*.sh host/*.sh host/bin/devfence-up host/libexec/pf-sync host/libexec/bridge-net host/scripts/postinstall guest/common/devfence-gw-hosts guest/common/devfence-watch guest/dev/claude-safe guest/dev/devfence-test guest/final/claude-safe guest/final/devfence-test guest/final/install.sh; do
             zsh -n "$f"
           done
       - name: Spec, examples and conformance cases agree

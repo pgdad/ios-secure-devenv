@@ -1,0 +1,7 @@
+id: watch-default-sandbox-replaced
+feature: watch
+args: [watch, --uid, '502', --ps, bin/ps, --sandbox, /usr/local/bin/nono]
+files: {}
+ps: {out: "  500     1   502 /opt/homebrew/bin/nono\n  501   500   502 claude\n"}
+expect: {exit: 11, stdout: "{\n  \"unsandboxed\": [\n    {\n      \"comm\": \"claude\",\n      \"pid\": 501,\n \
+    \     \"ppid\": 500\n    }\n  ]\n}\n"}

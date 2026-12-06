@@ -38,7 +38,8 @@ uses that.
    code signature is checked against Anthropic's team id.
 2. `guest/final/install.sh <policy> --image-build`: `devfence`, the trusted keys, the
    signed policy, and what is rendered from it (nono profiles, managed settings, gateway
-   names), the CA bundle, the launchers and the gateway name daemon. It ends with
+   names), the CA bundle, the launchers, the gateway name daemon and the watch daemon
+   that ends agent processes started outside the sandbox. It ends with
    `devfence doctor`; the build fails if a check of the installed files fails. The four
    network checks are not judged, because a build guest has the build network and no gateway.
 3. The staging folder is removed from the guest.
