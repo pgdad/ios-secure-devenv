@@ -35,6 +35,8 @@ type doc struct {
 	ProxyURL, AuthType, CABundle                   string
 	HasAudit                                       bool
 	Otlp                                           string
+	HasVM                                          bool
+	Image                                          string
 
 	HasVia    bool
 	Via       []string
@@ -92,6 +94,10 @@ func newDoc(v any) *doc {
 		auth, _ := obj(p, "auth")
 		d.AuthType, _ = str(auth, "type")
 		d.CABundle, _ = str(p, "caBundle")
+	}
+	if m, ok := obj(root, "vm"); ok {
+		d.HasVM = true
+		d.Image, _ = str(m, "image")
 	}
 	if a, ok := obj(root, "audit"); ok {
 		d.HasAudit = true
@@ -408,6 +414,9 @@ func (c *checker) overlayChecks(o, b *doc) {
 	if o.HasAudit {
 		e("DF-P011", "/audit", "only a baseline may set this section")
 	}
+	if o.HasVM {
+		e("DF-P011", "/vm", "only a baseline may set this section")
+	}
 	baseVia := map[string]bool{}
 	for _, h := range b.Via {
 		baseVia[h] = true
@@ -510,6 +519,7 @@ type effective struct {
 	HasProxy                     bool
 	ProxyURL, AuthType, CABundle string
 	Otlp                         string
+	Image                        string
 
 	HasClaude               bool
 	Provider, Model, MinVer string
@@ -563,7 +573,7 @@ func (c *checker) resolve(o, b *doc, now string) *effective {
 		top = o
 	}
 	eff := &effective{Name: top.Name, HasProxy: b.HasProxy, ProxyURL: b.ProxyURL, AuthType: b.AuthType,
-		CABundle: b.CABundle, Otlp: b.Otlp, HasClaude: b.HasClaude, Provider: b.Provider, Model: b.Model,
+		CABundle: b.CABundle, Otlp: b.Otlp, Image: b.Image, HasClaude: b.HasClaude, Provider: b.Provider, Model: b.Model,
 		MinVer: b.MinVer, DenyTools: b.DenyTools, Sim: b.Sim, Via: b.Via, Shares: b.Shares}
 	directOwner := b
 	if o != nil {

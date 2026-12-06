@@ -14,8 +14,8 @@ one Mac. The `devfence` tool that will replace them is written twice, in Go (`go
 forwarding, TLS and mTLS to the identity proxy with PEM files, and Kerberos or keychain
 credentials through a helper program in `gateway/helpers`). Policies are signed with
 Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
-`devfence vm reset --image <image>` recreates the VM from a local image or a registry image
-pinned by digest. `devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares,
+`devfence vm reset` recreates the VM from the image the signed policy names (`vm.image`, a
+registry image pinned by digest), or from `--image` for a local image. `devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares,
 and `devfence run -- <command>` is the guest launcher that starts a command under nono.
 `devfence doctor` is the guest self-test: installed files match the policy, the gateway
 allows and refuses the right hosts, and direct connections and DNS are blocked. Both have been run inside the guest with the real nono.

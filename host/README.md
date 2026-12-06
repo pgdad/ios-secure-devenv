@@ -10,7 +10,7 @@ after MDM has installed it the developer runs a single command, `devfence-up`.
 | `/usr/local/bin/devfence` | The tool |
 | `/usr/local/bin/devfence-up` | The developer's one command |
 | `/Library/DevFence/policy/`, `trusted-keys` | The signed policy (and its baseline) and the keys that verify it |
-| `/Library/DevFence/host.conf` | Policy name, VM name, image, bridge interface |
+| `/Library/DevFence/host.conf` | Policy name, VM name, bridge interface |
 | `/Library/DevFence/helpers/` | Credential helpers for the identity proxy (Kerberos, keychain) |
 | `/Library/DevFence/libexec/pf-sync`, `bridge-net` | The pf daemon's script and the VM network arithmetic |
 | `/Library/LaunchDaemons/com.devfence.pf-sync.plist` | Root daemon, runs `pf-sync` every 5 seconds |
@@ -27,8 +27,8 @@ the policy, the keys or the scripts.
   (the signature is verified at every render), loads them into the anchor `devfence`, and
   flushes the anchor when the bridge is gone. It also puts the anchor line back into
   `/etc/pf.conf` if a macOS update removed it. Its log is `/var/log/devfence-pf-sync.log`.
-- **`devfence-up`** verifies the policy, creates the VM from the image in `host.conf` if
-  there is none (`devfence vm reset`), starts it (`devfence vm up`), waits until the daemon
+- **`devfence-up`** verifies the policy, creates the VM from the image the signed policy
+  names (`vm.image`) if there is none (`devfence vm reset`), starts it (`devfence vm up`), waits until the daemon
   has loaded the anchor for the VM's network, and runs the gateway in the foreground as
   the developer, so the Kerberos ticket or keychain item is theirs. The gateway's
   identity proxy arguments follow from the policy's `identityProxy.auth.type`.
@@ -38,12 +38,11 @@ the policy, the keys or the scripts.
 
 ```sh
 just build-helpers
-just host-pkg <policy name> <policy folder> <trusted keys> <image> [<upstream CA>]
+just host-pkg <policy name> <policy folder> <trusted keys> [<upstream CA>]
 ```
 
-`<image>` is a local VM name or a registry image pinned by digest
-(`<repository>@sha256:<digest>`). A policy that is not signed, or not Bedrock only, is not
-packed. `PKG_SIGN_IDENTITY="Developer ID Installer: ..."` signs the package; MDM needs a
+A policy that is not signed, not Bedrock only, or that names no VM image (`vm.image` in
+the baseline, a registry image pinned by digest) is not packed. `PKG_SIGN_IDENTITY="Developer ID Installer: ..."` signs the package; MDM needs a
 signed one. `VM_NAME` and `BRIDGE` change the defaults `ios-dev` and `bridge100`.
 
 The result is `host/build/devfence-host-<version>.pkg`.

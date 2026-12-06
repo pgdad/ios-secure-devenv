@@ -51,6 +51,8 @@ pub struct Doc {
     pub ca_bundle: String,
     pub has_audit: bool,
     pub otlp: String,
+    pub has_vm: bool,
+    pub image: String,
     pub via: Option<Vec<String>>,
     pub direct: Option<Vec<Direct>>,
     pub shares: Option<Vec<Share>>,
@@ -97,6 +99,10 @@ impl Doc {
             d.proxy_url = text(p, "url");
             d.auth_type = p.obj("auth").map(|a| text(a, "type")).unwrap_or_default();
             d.ca_bundle = text(p, "caBundle");
+        }
+        if let Some(m) = root.obj("vm") {
+            d.has_vm = true;
+            d.image = text(m, "image");
         }
         if let Some(a) = root.obj("audit") {
             d.has_audit = true;
@@ -516,6 +522,7 @@ impl Checker {
             (o.has_constraints, "/constraints"),
             (o.has_proxy, "/identityProxy"),
             (o.has_audit, "/audit"),
+            (o.has_vm, "/vm"),
         ] {
             if set {
                 e(
@@ -676,6 +683,7 @@ impl Checker {
             auth_type: b.auth_type.clone(),
             ca_bundle: b.ca_bundle.clone(),
             otlp: b.otlp.clone(),
+            image: b.image.clone(),
             has_claude: b.has_claude,
             provider: b.provider.clone(),
             model: b.model.clone().unwrap_or_default(),
@@ -747,6 +755,7 @@ pub struct Effective {
     pub auth_type: String,
     pub ca_bundle: String,
     pub otlp: String,
+    pub image: String,
     pub has_claude: bool,
     pub provider: String,
     pub model: String,

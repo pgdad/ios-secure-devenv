@@ -27,6 +27,15 @@ KEYS = str(pathlib.Path(__file__).resolve().parents[1] / "keys" / "trusted-keys"
 TARGETS = ["nono-agent", "nono-test", "claude", "gw", "vm", "pf"]
 
 
+# mostly valid images, and some the schema must refuse
+VM_IMAGES = ["registry.example-company.com/macos/ios-dev@sha256:" + "0123456789abcdef" * 4] * 3 + [
+    "registry.example-company.com:5000/a/b@sha256:" + "f" * 64,
+    "registry.example-company.com/macos/ios-dev:27.2",
+    "registry.example-company.com/macos/ios-dev@sha256:" + "0" * 63,
+    "ios-dev-final",
+    "registry.example-company.com//ios-dev@sha256:" + "0" * 64,
+]
+
 def maybe(rng, p):
     return rng.random() < p
 
@@ -49,6 +58,8 @@ def policy(rng, name, extends):
             doc["identityProxy"]["caBundle"] = "/Library/DevFence/company-ca.pem"
     if maybe(rng, baseline_part * 0.5):
         doc["audit"] = {"otlpEndpoint": "https://otel.example-company.com"}
+    if maybe(rng, baseline_part * 0.4):
+        doc["vm"] = {"image": rng.choice(VM_IMAGES)}
     if maybe(rng, 0.8):
         egress = {}
         if maybe(rng, 0.85):
@@ -126,6 +137,8 @@ def valid_pair(rng):
             base["identityProxy"]["caBundle"] = "/Library/DevFence/company-ca.pem"
     if maybe(rng, 0.5):
         base["audit"] = {"otlpEndpoint": "https://otel.example-company.com"}
+    if maybe(rng, 0.4):
+        base["vm"] = {"image": rng.choice(VM_IMAGES)}
     specs_mode = rng.choice(["ro", "rw"])
     base["filesystem"] = {"shares": [{"name": "app", "mode": "rw", "hostPath": "~/dev/app"}, {"name": "specs", "mode": specs_mode, "hostPath": "~/dev/specs"}], "rules": []}
     chosen = sorted(rng.sample(GOOD_PATHS, rng.randint(1, len(GOOD_PATHS))))
@@ -240,7 +253,7 @@ def main():
                     for key in ("egress", "filesystem", "agents"):
                         if key in base and maybe(rng, 0.7):
                             top[key] = json.loads(json.dumps(base[key]))
-                    for key in ("constraints", "identityProxy", "audit"):
+                    for key in ("constraints", "identityProxy", "audit", "vm"):
                         top.pop(key, None)
                     for rule in top.get("filesystem", {}).get("rules", []):
                         if maybe(rng, 0.3):

@@ -156,6 +156,14 @@
         }
       }
     },
+    "vm": {
+      "description": "Baseline only. The image the VM is created from, pinned by digest.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": { "type": "string", "maxLength": 327, "pattern": "^[a-z0-9][a-z0-9._:-]*(/[a-z0-9._:-]+)+@sha256:[0-9a-f]{64}$" }
+      }
+    },
     "audit": {
       "type": "object",
       "additionalProperties": false,

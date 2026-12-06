@@ -185,7 +185,7 @@ agents:
     denyTools: [WebFetch, WebSearch, "Bash(curl:*)"]
 ```
 
-The baseline also holds what overlays cannot touch: `constraints` (`forbidSubscription`, `allowDirectEgressOverlays`), `identityProxy`, `egress.direct` exceptions with `reason`, `approvedBy` and `expires`, `audit`, and whether herdr and the Simulator test grants are on.
+The baseline also holds what overlays cannot touch: `constraints` (`forbidSubscription`, `allowDirectEgressOverlays`), `identityProxy`, `vm.image`, `egress.direct` exceptions with `reason`, `approvedBy` and `expires`, `audit`, and whether herdr and the Simulator test grants are on.
 
 ### Rules the spec enforces
 
@@ -210,6 +210,7 @@ The baseline also holds what overlays cannot touch: `constraints` (`forbidSubscr
 | `agents.claude` | none | `allowedProviders`, `permissions.deny`, Bedrock `env`, minimum version | none | none |
 | `testRunner.simulator` | `nono-test` only: CoreSimulator, launchd sockets, signals | none | none | none |
 | `audit` | none | OpenTelemetry `env` | none | none |
+| `vm.image` | none | none | none | `vm`: the image `devfence vm reset` creates the VM from; baseline only, pinned by digest |
 
 `pf` takes the VM subnet and host address as arguments, because Softnet changes them at every start. Claude Code's own sandbox is off in the rendered settings, since macOS does not allow it inside nono.
 

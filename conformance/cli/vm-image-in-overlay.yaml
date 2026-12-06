@@ -1,0 +1,22 @@
+id: vm-image-in-overlay
+feature: policy-validate-semantics
+note: Only the baseline names the image, even when the overlay repeats it.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    vm: {image: 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    vm: {image: 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P011, policy: p, pointer: /vm}

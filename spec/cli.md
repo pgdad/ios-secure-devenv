@@ -86,7 +86,7 @@ The pointer column fixes where each diagnostic points; `i` is the index of the e
 | `DF-P001` | Does not match `policy.schema.json` | The failing instance location; for a missing or unknown property, the object |
 | `DF-P002` | Not valid YAML, or outside the allowed subset | empty |
 | `DF-P010` | Baseline named in `extends` not found | `/metadata/extends/0` |
-| `DF-P011` | Overlay sets a baseline-only section | `/constraints`, `/identityProxy` or `/audit` |
+| `DF-P011` | Overlay sets a baseline-only section | `/constraints`, `/identityProxy`, `/audit` or `/vm` |
 | `DF-P012` | The baseline itself has `extends` | `/metadata/extends/0` |
 | `DF-P013` | Baseline file name and `metadata.name` differ | `/metadata/extends/0` |
 | `DF-P014` | Overlay and baseline environments differ | `/metadata/environment` |

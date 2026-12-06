@@ -5,7 +5,7 @@ only ever starts with the isolation and the shares of a verified policy. Both
 implementations must behave identically for everything in this file.
 
 Not yet specified: loading the pf anchor, which needs root (`gateway/pf-anchor.sh` does it
-for now), and naming the image in the signed policy.
+for now).
 
 ## Commands
 
@@ -15,7 +15,10 @@ devfence vm up     [--name <vm>] [--tart <program>] [--headless] [--dry-run]
                    (--trusted-keys <file> | --no-verify-signature) <file>
 devfence vm status [--name <vm>] [--tart <program>]
 devfence vm down   [--name <vm>] [--tart <program>]
-devfence vm reset  --image <image> [--name <vm>] [--tart <program>] [--yes] [--dry-run]
+devfence vm reset  [--name <vm>] [--tart <program>] [--yes] [--dry-run]
+                   (--image <image> |
+                    [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                    (--trusted-keys <file> | --no-verify-signature) <file>)
 ```
 
 - `--name` is the VM's name in Tart, default `ios-dev`. It matches
@@ -80,15 +83,19 @@ replaces itself with `<tart> stop <name>`.
 Recreates the VM from an image, so a guest is replaced, not repaired. Everything in the
 old VM is lost.
 
-`--image` is required and is one of:
+The image comes from exactly one of two places; both or neither is a usage error.
 
-- a local VM, by a name that matches the pattern of `--name`. It is used as it is.
-- a registry image pinned by digest, `<repository>@sha256:<digest>`: the repository is 1
-  to 255 characters of `a-z`, `0-9`, `.`, `_`, `:`, `/` and `-`, starts with a letter or a
-  digit and has at least one `/`; the digest is 64 characters of `0-9` and `a-f`.
+- **A policy file.** The policy is evaluated exactly as by `vm up`, with the same flags,
+  diagnostics and exit codes, and the image is the effective policy's `vm.image`
+  (`policy.md`). A policy without one: exit 7. This is the form for managed Macs: the
+  image is what the signed policy says.
+- **`--image`**, without a policy file and without policy flags. It is one of:
+  - a local VM, by a name that matches the pattern of `--name`. It is used as it is.
+  - a registry image pinned by digest, in the form `vm.image` has in the schema:
+    `^[a-z0-9][a-z0-9._:-]*(/[a-z0-9._:-]+)+@sha256:[0-9a-f]{64}$`, at most 327 characters.
 
-Anything else, such as a registry image named by a tag, is a usage error: a tag can be
-moved to other content. `--image` equal to `--name` is a usage error too.
+  Anything else, such as a registry image named by a tag, is a usage error: a tag can be
+  moved to other content. `--image` equal to `--name` is a usage error too.
 
 1. The VM list is read. The VM's `State` is `running`: exit 7.
 2. A local image must be in the list with `Source` `local`, else exit 7; its `State` is

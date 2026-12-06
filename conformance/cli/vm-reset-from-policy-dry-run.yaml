@@ -1,0 +1,14 @@
+id: vm-reset-from-policy-dry-run
+feature: vm-control
+args: [vm, reset, --format, json, --no-verify-signature, --now, '2026-12-05', --dry-run, --name, company-vm, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    vm: {image: 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'}
+tart:
+  list: []
+expect: {exit: 0, stdout: "{\n  \"commands\": [\n    [\n      \"tart\",\n      \"pull\",\n      \"registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\
+    \n    ],\n    [\n      \"tart\",\n      \"clone\",\n      \"registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\
+    ,\n      \"company-vm\"\n    ]\n  ]\n}\n"}

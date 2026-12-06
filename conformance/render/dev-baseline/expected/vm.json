@@ -1,4 +1,5 @@
 {
+  "image": null,
   "shares": [
     {
       "hostPath": "~/dev/devfence-sample",

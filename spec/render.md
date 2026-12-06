@@ -165,6 +165,7 @@ Configuration for the host gateway.
 
 ```text
 {
+  "image": the baseline's vm.image, or null
   "shares": [ { "hostPath": ..., "name": ..., "readOnly": true for mode ro } ]   sorted by name
   "tartArgs": [
     "--net-softnet-block=0.0.0.0/0",

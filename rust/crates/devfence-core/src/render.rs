@@ -275,7 +275,13 @@ pub fn render_vm(e: &Effective) -> String {
             ])
         })
         .collect();
+    let image = if e.image.is_empty() {
+        Value::Null
+    } else {
+        s(&e.image)
+    };
     canonical_json(&object(vec![
+        ("image", image),
         ("shares", Value::Arr(share_list)),
         ("tartArgs", str_list(&tart_args(&shares))),
     ]))

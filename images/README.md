@@ -28,6 +28,8 @@ devfence vm reset --image ios-dev-final [--yes]     # then: devfence vm up ...
 ```
 
 From a registry the image is named by digest, `<repository>@sha256:<digest>`; a tag is refused.
+On managed Macs the signed policy names it (`vm.image`), and `devfence vm reset <policy>`
+uses that.
 
 ## What happens in the guest
 

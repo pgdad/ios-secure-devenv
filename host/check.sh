@@ -10,7 +10,7 @@ for d in /opt/homebrew/opt/openssl@3/bin /usr/local/opt/openssl@3/bin; do [[ -x 
 work=$(mktemp -d)
 trap '[[ -d "$work" ]] && rm -r "$work"' EXIT
 K="$REPO/conformance/keys/trusted-keys"
-DIGEST="registry.example-company.com/macos/ios-dev@sha256:$(printf '0123456789abcdef%.0s' {1..4})"
+DIGEST="registry.example-company.com/macos/ios-dev@sha256:$(printf '0123456789abcdef%.0s' {1..4})"   # as in the example baseline
 mkdir "$work/policy"
 for p in company-baseline payments-ios-team; do
   cp "$REPO/spec/examples/$p.yaml" "$work/policy/"
@@ -27,16 +27,19 @@ calc 10.0.0.9 0xff00ff00 >/dev/null && bad "bridge-net accepted a mask that is n
 calc 10.0.0 0xffffff00 >/dev/null && bad "bridge-net accepted a bad address"
 
 # --- refusals of the build
-build payments-ios-team "$work/policy" "$K" "registry.example-company.com/macos/ios-dev:1.0" >/dev/null 2>&1 && bad "an image named by a tag was accepted"
-build payments-ios-team "$work/policy" "$K" ios-dev >/dev/null 2>&1 && bad "an image equal to the VM name was accepted"
+mkdir "$work/noimage"
+/usr/bin/sed -e '/^vm:$/d' -e '/^  image: /d' "$REPO/spec/examples/company-baseline.yaml" > "$work/noimage/company-baseline.yaml"
+cp "$REPO/spec/examples/payments-ios-team.yaml" "$work/noimage/"
+for p in company-baseline payments-ios-team; do zsh "$REPO/tools/sign-policy.sh" "$REPO/conformance/keys/test-key-a.pem" test-key-a "$work/noimage/$p.yaml" >/dev/null; done
+build payments-ios-team "$work/noimage" "$K" >/dev/null 2>&1 && bad "a policy that names no image was packed"
 cp -R "$work/policy" "$work/tampered"; echo "# changed" >> "$work/tampered/company-baseline.yaml"
-build payments-ios-team "$work/tampered" "$K" "$DIGEST" >/dev/null 2>&1 && bad "a tampered policy was packed"
+build payments-ios-team "$work/tampered" "$K" >/dev/null 2>&1 && bad "a tampered policy was packed"
 mkdir "$work/dev"; cp "$REPO/spec/examples/dev-baseline.yaml" "$work/dev/"
 zsh "$REPO/tools/sign-policy.sh" "$REPO/conformance/keys/test-key-a.pem" test-key-a "$work/dev/dev-baseline.yaml" >/dev/null
-build dev-baseline "$work/dev" "$K" "$DIGEST" >/dev/null 2>&1 && bad "the development policy was packed"
+build dev-baseline "$work/dev" "$K" >/dev/null 2>&1 && bad "the development policy was packed"
 
 # --- the package
-build payments-ios-team "$work/policy" "$K" "$DIGEST" >/dev/null || bad "the package does not build"
+build payments-ios-team "$work/policy" "$K" >/dev/null || bad "the package does not build"
 pkg=("$REPO"/host/build/devfence-host-*.pkg(N))
 if (( ${#pkg} == 1 )); then
   /usr/sbin/pkgutil --expand-full "$pkg[1]" "$work/expanded" || bad "the package does not expand"
@@ -58,6 +61,7 @@ usr/local/bin/devfence-up"
   got=$(cd "$payload" && /usr/bin/find . -type f | /usr/bin/sed 's|^\./||' | LC_ALL=C /usr/bin/sort)
   [[ "$got" == "$want" ]] || { bad "the package holds other files than expected"; diff <(print -r -- "$want") <(print -r -- "$got") >&2; }
   [[ -z "$(/usr/bin/find "$payload" -perm +022)" ]] || bad "a packed file is writable by group or others"
+  /usr/bin/grep -q image "$payload/Library/DevFence/host.conf" && bad "host.conf names an image; only the signed policy may"
   [[ -x "$work/expanded/Scripts/postinstall" ]] || bad "no postinstall script"
   /usr/bin/plutil -lint -s "$payload/Library/LaunchDaemons/com.devfence.pf-sync.plist" || bad "the daemon plist is not valid"
   # nothing of the development setup or of a subscription may be packed

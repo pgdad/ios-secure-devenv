@@ -9,6 +9,8 @@ identityProxy:
   url: http://idproxy.example-company.com:8080
   auth: { type: kerberos }
   caBundle: /Library/DevFence/company-ca.pem
+vm:
+  image: registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
 egress:
   viaProxy:
     - host: bedrock-runtime.us-east-1.amazonaws.com

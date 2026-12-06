@@ -17,7 +17,9 @@ const USAGE: &str = "usage:
                      [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
   devfence vm status [--name <vm>] [--tart <program>]
   devfence vm down   [--name <vm>] [--tart <program>]
-  devfence vm reset  --image <image> [--name <vm>] [--tart <program>] [--yes] [--dry-run]
+  devfence vm reset  [--name <vm>] [--tart <program>] [--yes] [--dry-run]
+                     (--image <image> | [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                      (--trusted-keys <file> | --no-verify-signature) <file>)
 ";
 
 struct VmOptions {
@@ -29,6 +31,7 @@ struct VmOptions {
     headless: bool,
     dry_run: bool,
     yes: bool,
+    from_policy: bool,
 }
 
 fn valid_vm_name(name: &str) -> bool {
@@ -44,15 +47,19 @@ fn pinned_image(image: &str) -> bool {
     let Some((repository, digest)) = image.split_once("@sha256:") else {
         return false;
     };
-    let r = repository.as_bytes();
-    (1..=255).contains(&r.len())
-        && (r[0].is_ascii_lowercase() || r[0].is_ascii_digit())
-        && r.contains(&b'/')
-        && r.iter().all(|c| {
-            c.is_ascii_lowercase()
-                || c.is_ascii_digit()
-                || matches!(c, b'.' | b'_' | b':' | b'/' | b'-')
-        })
+    let segment = |part: &str| {
+        !part.is_empty()
+            && part.bytes().all(|c| {
+                c.is_ascii_lowercase()
+                    || c.is_ascii_digit()
+                    || matches!(c, b'.' | b'_' | b':' | b'-')
+            })
+    };
+    let first = repository.as_bytes().first().copied().unwrap_or(b'/');
+    image.len() <= 327
+        && (first.is_ascii_lowercase() || first.is_ascii_digit())
+        && repository.split('/').count() >= 2
+        && repository.split('/').all(segment)
         && digest.len() == 64
         && digest
             .bytes()
@@ -80,6 +87,7 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
         headless: false,
         dry_run: false,
         yes: false,
+        from_policy: false,
     };
     let mut positional = Vec::new();
     let rest = &args[1..];
@@ -88,13 +96,13 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
         let a = rest[i].as_str();
         let policy_flag = matches!(a, "--policy-dir" | "--now" | "--format" | "--trusted-keys");
         match a {
-            "--no-verify-signature" if up => v.policy.no_verify = true,
+            "--no-verify-signature" if up || reset => v.policy.no_verify = true,
             "--headless" if up => v.headless = true,
             "--dry-run" if up || reset => v.dry_run = true,
             "--yes" if reset => v.yes = true,
             _ if a == "--name"
                 || a == "--tart"
-                || (up && policy_flag)
+                || ((up || reset) && policy_flag)
                 || (reset && a == "--image") =>
             {
                 if i + 1 >= rest.len() {
@@ -126,20 +134,40 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
     if v.tart.is_empty() {
         return Err("--tart needs a program".into());
     }
-    if !up {
+    if !up && !reset {
         if !positional.is_empty() {
             return Err(format!("vm {} takes no policy file", v.action));
         }
-        if reset {
-            if !valid_vm_name(&v.image) && !pinned_image(&v.image) {
-                return Err("--image must be a local VM name or a registry image pinned with @sha256:<digest>".into());
-            }
-            if v.image == v.name {
-                return Err("--image and --name are the same VM".into());
-            }
+        return Ok(v);
+    }
+    let image_given = v.policy.given.contains("--image");
+    if reset && positional.is_empty() {
+        if !image_given {
+            return Err("vm reset needs --image or a policy file".into());
+        }
+        let policy_flag_given = ["--policy-dir", "--now", "--format", "--trusted-keys"]
+            .iter()
+            .any(|flag| v.policy.given.contains(*flag));
+        if v.policy.no_verify || policy_flag_given {
+            return Err("policy flags need a policy file".into());
+        }
+        if !valid_vm_name(&v.image) && !pinned_image(&v.image) {
+            return Err(
+                "--image must be a local VM name or a registry image pinned with @sha256:<digest>"
+                    .into(),
+            );
+        }
+        if v.image == v.name {
+            return Err("--image and --name are the same VM".into());
         }
         return Ok(v);
     }
+    if reset && image_given {
+        return Err(
+            "--image cannot be given with a policy file; the policy names the image".into(),
+        );
+    }
+    v.from_policy = true;
     if positional.len() != 1 {
         return Err("exactly one policy file is needed".into());
     }
@@ -317,7 +345,7 @@ fn reset(v: &VmOptions, list: &[Value], state: Option<String>) -> i32 {
 
 /// Runs `devfence vm` and returns the exit code.
 pub fn main(args: &[String]) -> i32 {
-    let v = match parse_args(args) {
+    let mut v = match parse_args(args) {
         Ok(v) => v,
         Err(message) => {
             eprint!("devfence: {message}\n{USAGE}");
@@ -325,7 +353,7 @@ pub fn main(args: &[String]) -> i32 {
         }
     };
     let mut shares = Vec::new();
-    if v.action == "up" {
+    if v.from_policy {
         let mut c = Checker::default();
         let eff = match evaluate(&mut c, &v.policy) {
             Ok(eff) => eff,
@@ -345,6 +373,13 @@ pub fn main(args: &[String]) -> i32 {
             return code;
         };
         shares = sorted_shares(&eff);
+        if v.action == "reset" {
+            if eff.image.is_empty() {
+                eprintln!("devfence: the policy names no image (vm.image)");
+                return EXIT_VM;
+            }
+            v.image = eff.image.clone();
+        }
     }
     let listed = vm_list(&v.tart)
         .and_then(|list| vm_state(&list, &v.tart, &v.name).map(|state| (list, state)));

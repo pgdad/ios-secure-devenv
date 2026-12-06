@@ -1,0 +1,20 @@
+id: vm-reset-from-policy
+feature: vm-control
+note: The image is the policy's vm.image.
+args: [vm, reset, --format, json, --no-verify-signature, --now, '2026-12-05', --yes, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    vm: {image: 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect:
+  exit: 0
+  calls:
+  - [pull, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef']
+  - [delete, ios-dev]
+  - [clone, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    ios-dev]

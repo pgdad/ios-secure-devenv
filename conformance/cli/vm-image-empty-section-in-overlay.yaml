@@ -1,0 +1,20 @@
+id: vm-image-empty-section-in-overlay
+feature: policy-validate-semantics
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+    vm: {}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P011, policy: p, pointer: /vm}

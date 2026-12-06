@@ -23,16 +23,18 @@ const vmUsage = `usage:
                      [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
   devfence vm status [--name <vm>] [--tart <program>]
   devfence vm down   [--name <vm>] [--tart <program>]
-  devfence vm reset  --image <image> [--name <vm>] [--tart <program>] [--yes] [--dry-run]
+  devfence vm reset  [--name <vm>] [--tart <program>] [--yes] [--dry-run]
+                     (--image <image> | [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                      (--trusted-keys <file> | --no-verify-signature) <file>)
 `
 
 var vmNamePattern = regexp.MustCompile(`\A[A-Za-z0-9][A-Za-z0-9._-]{0,62}\z`)
 
 // A registry image pinned by digest: <repository>@sha256:<64 hex digits>.
-var pinnedImagePattern = regexp.MustCompile(`\A[a-z0-9][a-z0-9._:/-]{0,254}@sha256:[0-9a-f]{64}\z`)
+var pinnedImagePattern = regexp.MustCompile(`\A[a-z0-9][a-z0-9._:-]*(/[a-z0-9._:-]+)+@sha256:[0-9a-f]{64}\z`)
 
 func pinnedImage(image string) bool {
-	return pinnedImagePattern.MatchString(image) && strings.Contains(image, "/")
+	return len(image) <= 327 && pinnedImagePattern.MatchString(image)
 }
 
 type vmOptions struct {
@@ -41,7 +43,7 @@ type vmOptions struct {
 	name, tart       string
 	image            string
 	headless, dryRun bool
-	yes              bool
+	yes, fromPolicy  bool
 }
 
 func parseVMArgs(args []string) (*vmOptions, error) {
@@ -52,7 +54,8 @@ func parseVMArgs(args []string) (*vmOptions, error) {
 	v.policy = options{command: "render", target: "vm", format: "text", given: map[string]bool{}}
 	o := &v.policy
 	values := map[string]*string{"--name": &v.name, "--tart": &v.tart}
-	if v.action == "up" {
+	withPolicy := v.action == "up" || v.action == "reset"
+	if withPolicy {
 		values["--policy-dir"], values["--now"], values["--format"], values["--trusted-keys"] = &o.policyDir, &o.now, &o.format, &o.trustedKeys
 	}
 	if v.action == "reset" {
@@ -63,7 +66,7 @@ func parseVMArgs(args []string) (*vmOptions, error) {
 	for i := 0; i < len(rest); i++ {
 		a := rest[i]
 		switch {
-		case v.action == "up" && a == "--no-verify-signature":
+		case withPolicy && a == "--no-verify-signature":
 			o.noVerify = true
 		case v.action == "up" && a == "--headless":
 			v.headless = true
@@ -93,20 +96,31 @@ func parseVMArgs(args []string) (*vmOptions, error) {
 	if v.tart == "" {
 		return nil, errors.New("--tart needs a program")
 	}
-	if v.action != "up" {
+	if !withPolicy {
 		if len(positional) != 0 {
 			return nil, errors.New("vm " + v.action + " takes no policy file")
 		}
-		if v.action == "reset" {
-			if !vmNamePattern.MatchString(v.image) && !pinnedImage(v.image) {
-				return nil, errors.New("--image must be a local VM name or a registry image pinned with @sha256:<digest>")
-			}
-			if v.image == v.name {
-				return nil, errors.New("--image and --name are the same VM")
-			}
+		return v, nil
+	}
+	if v.action == "reset" && len(positional) == 0 {
+		if !o.given["--image"] {
+			return nil, errors.New("vm reset needs --image or a policy file")
+		}
+		if o.noVerify || o.given["--policy-dir"] || o.given["--now"] || o.given["--format"] || o.given["--trusted-keys"] {
+			return nil, errors.New("policy flags need a policy file")
+		}
+		if !vmNamePattern.MatchString(v.image) && !pinnedImage(v.image) {
+			return nil, errors.New("--image must be a local VM name or a registry image pinned with @sha256:<digest>")
+		}
+		if v.image == v.name {
+			return nil, errors.New("--image and --name are the same VM")
 		}
 		return v, nil
 	}
+	if v.action == "reset" && o.given["--image"] {
+		return nil, errors.New("--image cannot be given with a policy file; the policy names the image")
+	}
+	v.fromPolicy = true
 	if len(positional) != 1 {
 		return nil, errors.New("exactly one policy file is needed")
 	}
@@ -262,7 +276,7 @@ func vmMain(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	}
 	var shares []share
-	if v.action == "up" {
+	if v.fromPolicy {
 		c := &checker{}
 		eff, err := c.evaluate(&v.policy)
 		if err != nil {
@@ -277,6 +291,13 @@ func vmMain(args []string, stdout, stderr io.Writer) int {
 			return code
 		}
 		shares = sortedShares(eff)
+		if v.action == "reset" {
+			if eff.Image == "" {
+				fmt.Fprintf(stderr, "devfence: the policy names no image (vm.image)\n")
+				return exitVM
+			}
+			v.image = eff.Image
+		}
 	}
 	list, err := vmList(v.tart)
 	var state string

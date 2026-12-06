@@ -1,0 +1,8 @@
+id: vm-reset-usage-now-without-file
+feature: vm-control
+args: [vm, reset, --image, golden, --now, '2026-12-05']
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 2}

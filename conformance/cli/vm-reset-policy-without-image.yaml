@@ -1,0 +1,12 @@
+id: vm-reset-policy-without-image
+feature: vm-control
+note: Nothing is run when the policy names no image.
+args: [vm, reset, --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+tart:
+  list: []
+expect: {exit: 7}

@@ -1,0 +1,22 @@
+id: render-vm-image-from-baseline
+feature: policy-render
+args: [policy, render, --target, vm, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development}
+    vm: {image: 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+expect:
+  exit: 0
+  diagnostics: []
+  stdout: "{\n  \"image\": \"registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\
+    ,\n  \"shares\": [],\n  \"tartArgs\": [\n    \"--net-softnet-block=0.0.0.0/0\",\n    \"--net-softnet-allow=out\
+    \ proto tcp @host port 3128,in proto tcp @host port 22\"\n  ]\n}\n"

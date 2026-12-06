@@ -25,7 +25,7 @@ way:
   The file's `metadata.name` must equal `<name>` (`DF-P013`).
 - An overlay's `metadata.environment` must equal the baseline's (`DF-P014`).
 - These sections belong to the baseline only; an overlay that sets one is `DF-P011`:
-  `constraints`, `identityProxy`, `audit`.
+  `constraints`, `identityProxy`, `audit`, `vm`.
 
 The **effective policy** is what gets rendered. For each section: when the overlay omits
 it, the baseline's value is used; when the overlay sets it, the rules below apply.
@@ -72,6 +72,13 @@ it, the baseline's value is used; when the overlay sets it, the rules below appl
   overlay rules in that scope; give each the lower of the two accesses at that path; then
   drop every rule whose access equals what its nearest remaining parent rule already gives
   (or `none` when it has no parent rule).
+
+## VM image
+
+`vm.image` names the image the VM is created from: a registry image pinned by digest,
+`<repository>@sha256:<digest>`. A tag is not accepted by the schema, because a tag can be
+moved to other content. The section belongs to the baseline, so a team overlay cannot
+choose another image. `devfence vm reset <file>` creates the VM from it (`vm.md`).
 
 ## Agents
 

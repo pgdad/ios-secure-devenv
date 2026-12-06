@@ -202,7 +202,11 @@ func renderVM(e *effective) string {
 	for _, s := range shares {
 		shareList = append(shareList, map[string]any{"hostPath": s.HostPath, "name": s.Name, "readOnly": s.Mode == "ro"})
 	}
-	return canonicalJSON(map[string]any{"shares": shareList, "tartArgs": strList(tartArgs(shares))})
+	var image any
+	if e.Image != "" {
+		image = e.Image
+	}
+	return canonicalJSON(map[string]any{"image": image, "shares": shareList, "tartArgs": strList(tartArgs(shares))})
 }
 
 func renderPF(e *effective, vmNet, hostIP, iface string) string {

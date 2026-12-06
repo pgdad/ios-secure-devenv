@@ -1,7 +1,7 @@
 #!/bin/zsh
 # FINAL product, host. The developer's one command: from an installed host package to a
 # running workspace.
-#   1. creates the VM from the pinned image if there is none (devfence vm reset)
+#   1. creates the VM from the image the signed policy names if there is none (devfence vm reset)
 #   2. starts it with the isolation and shares of the signed policy (devfence vm up)
 #   3. waits until the root daemon has loaded the pf anchor for the VM's network
 #   4. runs the gateway in the foreground; its log is appended to
@@ -20,8 +20,8 @@ case "${1:-}" in
 esac
 conf() { /usr/bin/awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$ROOT/host.conf" }
 [[ -r "$ROOT/host.conf" ]] || { echo "devfence-up: $ROOT/host.conf is missing; is the host package installed?" >&2; exit 1; }
-policy=$(conf policy); vm=$(conf vm); image=$(conf image); bridge=$(conf bridge)
-[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && -n "$vm" && -n "$image" && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "devfence-up: $ROOT/host.conf is incomplete" >&2; exit 1; }
+policy=$(conf policy); vm=$(conf vm); bridge=$(conf bridge)
+[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && -n "$vm" && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "devfence-up: $ROOT/host.conf is incomplete" >&2; exit 1; }
 file="$ROOT/policy/$policy.yaml"
 keys=(--trusted-keys "$ROOT/trusted-keys")
 command -v tart >/dev/null || { echo "devfence-up: tart is not installed" >&2; exit 1; }
@@ -42,8 +42,8 @@ esac
 
 state=$("$BIN" vm status --name "$vm" | /usr/bin/jq -r .state)
 if (( dry )); then
-  echo "policy $policy, VM $vm ($state), image $image, bridge $bridge, identity proxy auth $auth"
-  [[ "$state" == missing ]] && "$BIN" vm reset --image "$image" --name "$vm" --dry-run
+  echo "policy $policy, VM $vm ($state), bridge $bridge, identity proxy auth $auth"
+  [[ "$state" == missing ]] && "$BIN" vm reset --name "$vm" --dry-run "${keys[@]}" "$file"
   [[ "$state" == stopped ]] && "$BIN" vm up --name "$vm" --dry-run "${keys[@]}" "$file"
   echo "gateway: $BIN gw --listen <bridge address>:3128 --allow-from <VM network> ${gw[*]} ${keys[*]} $file"
   exit 0
@@ -52,8 +52,8 @@ fi
 logs="$HOME/Library/Logs/DevFence"
 mkdir -p -m 700 "$logs"
 if [[ "$state" == missing ]]; then
-  echo "== creating VM $vm from $image"
-  "$BIN" vm reset --image "$image" --name "$vm"
+  echo "== creating VM $vm from the policy's image"
+  "$BIN" vm reset --name "$vm" "${keys[@]}" "$file"
   state=stopped
 fi
 if [[ "$state" == running ]]; then

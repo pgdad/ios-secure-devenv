@@ -1,0 +1,14 @@
+id: vm-image-by-tag
+feature: policy-validate-schema
+note: A tag can be moved to other content; only a digest pins an image.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    vm: {image: 'registry.example-company.com/macos/xcode:27.2'}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P001, policy: p, pointer: /vm/image}

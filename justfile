@@ -54,9 +54,9 @@ image-validate:
     packer validate -var policy=example -var base_image=example -var dev_password=example images
 
 # Host package for MDM (see host/README.md). The signatures are verified before packing.
-host-pkg policy policies keys image ca="":
+host-pkg policy policies keys ca="":
     just build-${DEVFENCE_IMPL:-go}
-    zsh host/build-pkg.sh {{policy}} {{policies}} {{keys}} {{image}} {{ca}}
+    zsh host/build-pkg.sh {{policy}} {{policies}} {{keys}} {{ca}}
 
 check-host: build-go build-helpers
     zsh host/check.sh

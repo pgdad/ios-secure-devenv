@@ -1,0 +1,13 @@
+id: render-vm-no-image
+feature: policy-render
+args: [policy, render, --target, vm, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect:
+  exit: 0
+  diagnostics: []
+  stdout: "{\n  \"image\": null,\n  \"shares\": [],\n  \"tartArgs\": [\n    \"--net-softnet-block=0.0.0.0/0\",\n\
+    \    \"--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22\"\n  ]\n}\n"
