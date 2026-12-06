@@ -21,5 +21,5 @@ if [[ "${DEVFENCE_NO_TOKEN:-}" != 1 && -s "$token_file" ]]; then
   CLAUDE_CODE_OAUTH_TOKEN="$(<"$token_file")"
   export CLAUDE_CODE_OAUTH_TOKEN
 fi
-exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/bank-claude.json \
+exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/nono-agent.json \
   --allow-cwd --audit-integrity -- /usr/local/bin/claude "$@"

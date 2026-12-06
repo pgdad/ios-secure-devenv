@@ -10,13 +10,19 @@ trap 'rm -f "$HERE/claude-token"' EXIT
 [[ "$(id -un)" == admin ]] || { echo "Run as admin." >&2; exit 1; }
 sudo -v
 
-echo "== 1/4 managed settings, launcher and agent profile (root-owned)"
+echo "== 1/4 devfence, policy, and what it renders: nono profiles and managed settings (root-owned)"
 managed="/Library/Application Support/ClaudeCode"
-sudo install -o root -g wheel -m 644 "$HERE/managed-settings.dev.json" "$managed/managed-settings.json"
+policy=/Library/DevFence/policy/dev-baseline.yaml
+sudo install -d -o root -g wheel -m 755 /usr/local/bin "$managed" /Library/DevFence /Library/DevFence/profiles /Library/DevFence/policy
+sudo install -o root -g wheel -m 755 "$HERE/devfence" /usr/local/bin/devfence
+sudo install -o root -g wheel -m 644 "$HERE/dev-baseline.yaml" "$policy"
+# the development policy is not signed; a production policy cannot be used this way
+render() { /usr/local/bin/devfence policy render --target "$1" --guest-home /Users/dev --no-verify-signature "$policy" > "$HERE/rendered"; sudo install -o root -g wheel -m 644 "$HERE/rendered" "$2"; rm -f "$HERE/rendered"; }
+render nono-agent /Library/DevFence/profiles/nono-agent.json
+render nono-test /Library/DevFence/profiles/nono-test.json
+render claude "$managed/managed-settings.json"
+sudo rm -f /Library/DevFence/profiles/bank-claude.json /Library/DevFence/profiles/bank-dev.json   # hand-written, before devfence
 sudo install -o root -g wheel -m 755 "$HERE/claude-safe" /usr/local/bin/claude-safe
-sudo install -d -o root -g wheel -m 755 /Library/DevFence /Library/DevFence/profiles
-sudo install -o root -g wheel -m 644 "$HERE/bank-claude.json" /Library/DevFence/profiles/bank-claude.json
-sudo install -o root -g wheel -m 644 "$HERE/bank-dev.json" /Library/DevFence/profiles/bank-dev.json
 sudo install -o root -g wheel -m 755 "$HERE/devfence-test" /usr/local/bin/devfence-test
 
 echo "== gateway name (Softnet picks a new subnet at every start)"
@@ -54,6 +60,9 @@ echo "== 4/4 herdr: no Claude hook (it needs herdr's control socket, which the a
 (cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/herdr integration uninstall claude 2>/dev/null) || true
 
 echo "== result"
-(cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/bank-claude.json && /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/bank-dev.json)
-ls -l "$managed/managed-settings.json" /usr/local/bin/claude-safe /Library/DevFence/profiles/
+(cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/nono-agent.json && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/nono-test.json)
+ls -l "$managed/managed-settings.json" /usr/local/bin/devfence /usr/local/bin/claude-safe /Library/DevFence/profiles/ /Library/DevFence/policy/
+/usr/local/bin/devfence version
+echo "== self-test (needs the gateway running on the host; as dev: devfence doctor --no-verify-signature $policy)"
+(cd /Users/dev && sudo -u dev -H /usr/local/bin/devfence doctor --no-verify-signature "$policy") || echo "doctor reported a problem; see the report above"
 sudo ls -l /Users/dev/.config/devfence/

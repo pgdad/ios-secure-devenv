@@ -1,6 +1,6 @@
 #!/bin/zsh
 # /usr/local/bin/devfence-test (DEVELOPMENT phase; root-owned, mode 755)
-# Runs xcodebuild test on the Simulator inside the wider bank-dev profile. The agent profile
+# Runs xcodebuild test on the Simulator inside the wider test profile. The agent profile
 # (claude-safe) deliberately cannot do this. Usage: devfence-test <scheme> [simulator name]
 set -eu
 scheme=${1:?usage: devfence-test <scheme> [simulator name]}
@@ -9,6 +9,6 @@ case "$(pwd -P)/" in
   "$HOME/work/"* | "/Volumes/My Shared Files/"?*) ;;
   *) echo "devfence-test: run from inside ~/work or a VM share" >&2; exit 1 ;;
 esac
-exec /opt/homebrew/bin/nono run -s --profile /Library/DevFence/profiles/bank-dev.json --allow-cwd -- \
+exec /opt/homebrew/bin/nono run -s --profile /Library/DevFence/profiles/nono-test.json --allow-cwd -- \
   xcodebuild -scheme "$scheme" -destination "platform=iOS Simulator,name=$sim" \
   CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS=-disable-sandbox test

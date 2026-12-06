@@ -17,7 +17,7 @@ Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
 `devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares,
 and `devfence run -- <command>` is the guest launcher that starts a command under nono.
 `devfence doctor` is the guest self-test: installed files match the policy, the gateway
-allows and refuses the right hosts, and direct connections and DNS are blocked. `run` and `doctor` have not been run inside the guest yet.
+allows and refuses the right hosts, and direct connections and DNS are blocked. Both have been run inside the guest with the real nono.
 `DEVFENCE_GW=go just up` (or `rust`) runs the new gateway in place of the tinyproxy stand-in.
 Host names for the final product are placeholders.
 
@@ -28,9 +28,9 @@ Host names for the final product are placeholders.
 | Tart VM with Softnet | Default-deny egress; the guest can reach only the gateway port on the host | `guest/run-vm.sh` |
 | Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
 | Gateway | Allow-list proxy; stand-in tinyproxy for now | `gateway/` |
-| nono profiles | `bank-claude` for the agent (edit, build); `bank-dev` for Simulator tests | `guest/dev/`, `guest/final/` |
+| nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. In development both are rendered in the guest from `spec/examples/dev-baseline.yaml` | `guest/configure-dev.sh`, `guest/final/` |
 | Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest | `guest/dev/` |
-| Managed settings | Provider lock, permission deny rules, managed hooks only | `guest/dev/`, `guest/final/` |
+| Managed settings | Provider lock, permission deny rules, managed hooks only; rendered from the policy in development | `guest/configure-dev.sh`, `guest/final/` |
 
 ## Development and final variants
 
@@ -51,7 +51,8 @@ One-time, after creating the `ios-dev` VM and its `admin` user (plan steps 2 and
 ```sh
 # in the guest, as admin: dev user, Xcode, nono, herdr, Claude Code
 zsh guest/prepare-guest.sh
-# on the host: install profiles, launchers and settings into the guest
+# on the host: install devfence, the policy, launchers, and the profiles and settings rendered from the policy
+just build-go
 zsh guest/provision-dev.sh --with-token   # token from .env.dev; see the plan, "Signing in"
 ```
 
@@ -72,7 +73,6 @@ devfence-test <scheme>       # Simulator tests, under the wider profile
 
 ```sh
 just check-final      # final files are Bedrock only
-just check-profiles   # the agent profile is a subset of the developer profile
 just check-spec       # spec, examples and conformance cases agree (needs uv)
 just conformance      # build both binaries; run the policy, render and gateway cases against each
 just parity           # random policies must give identical results from both binaries

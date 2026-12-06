@@ -1,7 +1,9 @@
 #!/bin/zsh
 # DEVELOPMENT phase only. Run on the HOST in a terminal.
-# Copies the development guest files into the VM and runs configure-dev.sh there
-# (asks for the guest admin password). Pass --with-token to install or replace the
+# Copies the development guest files, the devfence binary and the development policy into
+# the VM and runs configure-dev.sh there (asks for the guest admin password). The nono
+# profiles and managed settings are rendered from the policy inside the guest.
+# DEVFENCE_IMPL=go (default) or rust picks the binary; build it first (just build-go). Pass --with-token to install or replace the
 # subscription token from .env.dev (never printed, never passed as an argument);
 # without it an already installed token is kept.
 set -euo pipefail
@@ -11,11 +13,19 @@ VM=ios-dev
 IP="$(tart ip "$VM")"   # the VM must be running; Softnet picks its subnet at every start
 SSH=(ssh -i "$HOME/.ssh/ios-dev_ed25519" -o IdentitiesOnly=yes)
 TARGET="admin@$IP"
+case "${DEVFENCE_IMPL:-go}" in
+  go)   BIN="$ROOT/go/bin/devfence" ;;
+  rust) BIN="$ROOT/rust/target/release/devfence" ;;
+  *)    echo "DEVFENCE_IMPL must be go or rust" >&2; exit 1 ;;
+esac
+[[ -x "$BIN" ]] || { echo "$BIN is not built; run just build-go or just build-rust" >&2; exit 1; }
+POLICY="$ROOT/spec/examples/dev-baseline.yaml"
 
 "${SSH[@]}" "$TARGET" 'mkdir -p ~/devfence-setup && chmod 700 ~/devfence-setup'
 COPYFILE_DISABLE=1 tar -cf - -C "$ROOT/guest" configure-dev.sh \
     -C "$ROOT/guest/common" devfence-gw-hosts com.devfence.gw-hosts.plist \
-    -C "$ROOT/guest/dev" claude-safe devfence-test bank-claude.json bank-dev.json managed-settings.dev.json |
+    -C "$ROOT/guest/dev" claude-safe devfence-test \
+    -C "${BIN:h}" devfence -C "${POLICY:h}" dev-baseline.yaml |
   "${SSH[@]}" "$TARGET" 'tar -C ~/devfence-setup -xf -'
 
 # remove any staged token even if something below fails

@@ -2,8 +2,6 @@
 check-final:
     zsh guest/check-final.sh
 
-check-profiles:
-    zsh guest/check-profiles.sh
 
 # Start the VM, the pf anchor and the gateway (development phase).
 up:

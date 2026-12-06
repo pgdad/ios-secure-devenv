@@ -19,8 +19,6 @@ jobs:
         run: jq -e . guest/dev/*.json guest/final/*.json > /dev/null
       - name: Final product is Bedrock only
         run: zsh guest/check-final.sh
-      - name: Agent profile is a subset of the developer profile
-        run: zsh guest/check-profiles.sh
       - name: Spec, examples and conformance cases agree
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"

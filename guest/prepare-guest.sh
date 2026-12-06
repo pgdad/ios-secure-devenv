@@ -48,11 +48,7 @@ codesign --verify --strict -R="anchor apple generic and certificate leaf[subject
 sudo install -d -o root -g wheel -m 755 /usr/local/bin
 sudo install -o root -g wheel -m 755 "$HERE/claude" /usr/local/bin/claude
 
-echo "== 5/6 managed settings and launcher"
-managed="/Library/Application Support/ClaudeCode"
-sudo install -d -o root -g wheel -m 755 "$managed"
-sudo install -o root -g wheel -m 644 "$HERE/managed-settings.dev.json" "$managed/managed-settings.json"
-sudo install -o root -g wheel -m 755 "$HERE/claude-safe" /usr/local/bin/claude-safe
+echo "== 5/6 managed settings and launchers: installed later by provision-dev.sh on the host"
 
 echo "== 6/6 iOS Simulator runtime (large download)"
 xcodebuild -downloadPlatform iOS
