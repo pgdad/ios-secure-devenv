@@ -1,0 +1,27 @@
+id: doctor-usage-no-signature-flag
+feature: doctor
+args: [doctor, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: bedrock-runtime.us-east-1.amazonaws.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [443, 80]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    filesystem:
+      rules:
+      - {path: ~/work/app, kind: dir, access: rw}
+      - {path: ~/work/app/Secrets.xcconfig, kind: file, access: none}
+    agents:
+      claude: {provider: bedrock, model: us.anthropic.model-a}
+doctor:
+  allow: ['bedrock-runtime.us-east-1.amazonaws.com:443', 'ocsp.apple.com:80']
+  install: []
+expect: {exit: 2}

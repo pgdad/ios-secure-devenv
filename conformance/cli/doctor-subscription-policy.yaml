@@ -1,0 +1,28 @@
+id: doctor-subscription-policy
+feature: doctor
+note: With provider subscription the token is expected, and the Anthropic hosts are not probed as forbidden.
+args: [doctor, --gateway, $GW, --profile-dir, $TMP/profiles, --managed-settings, $TMP/managed/managed-settings.json,
+  --direct-probe, $CLOSED, --dns-probe, $CLOSED, --timeout, '1', --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    constraints: {forbidSubscription: false}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+    agents:
+      claude: {provider: subscription}
+  home/.config/devfence/claude-token: {$raw: 't
+
+      '}
+env: {CLAUDE_CODE_OAUTH_TOKEN: sk-test}
+doctor:
+  allow: ['claude.ai:443']
+  install: [agent, test, claude]
+expect:
+  exit: 0
+  checks: {profiles: pass, managed-settings: pass, no-subscription: skip, gateway-allows: pass, gateway-refuses: pass,
+    direct-blocked: pass, dns-blocked: pass, denied-paths: skip}
+  connects: ['claude.ai:443', 'devfence-doctor.invalid:443']

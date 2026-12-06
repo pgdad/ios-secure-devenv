@@ -8,6 +8,9 @@ fn main() {
     if args.first().is_some_and(|a| a == "vm") {
         std::process::exit(devfence_core::vm::main(&args[1..]));
     }
+    if args.first().is_some_and(|a| a == "doctor") {
+        std::process::exit(devfence_core::doctor::main(&args[1..]));
+    }
     if args.first().is_some_and(|a| a == "run") {
         std::process::exit(devfence_core::run::main(&args[1..]));
     }

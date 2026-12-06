@@ -27,6 +27,7 @@ const USAGE: &str = "usage:
   devfence gw ... (see spec/gw.md)
   devfence vm up|status|down ... (see spec/vm.md)
   devfence run [--profile agent|test] -- <command>... (see spec/run.md)
+  devfence doctor ... <file> (see spec/doctor.md)
   devfence version
 ";
 
@@ -84,7 +85,7 @@ fn valid_iface(s: &str) -> bool {
             .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit())
 }
 
-fn valid_home(s: &str) -> bool {
+pub(crate) fn valid_home(s: &str) -> bool {
     let bad = |c: char| (c as u32) < 0x20 || c == '"' || c == '\\';
     s.starts_with('/') && s.chars().count() >= 2 && !s.ends_with('/') && !s.chars().any(bad)
 }

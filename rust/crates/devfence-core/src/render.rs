@@ -6,7 +6,7 @@ use crate::value::{canonical_json, object, s, sorted_unique, str_list, Value};
 const GATEWAY_NAME: &str = "gateway.devfence";
 pub(crate) const GATEWAY_PORT: i64 = 3128;
 
-fn effective_hosts(e: &Effective) -> Vec<String> {
+pub(crate) fn effective_hosts(e: &Effective) -> Vec<String> {
     let mut hosts = e.via.clone();
     hosts.extend(e.direct.iter().map(|d| d.host.clone()));
     sorted_unique(&hosts)

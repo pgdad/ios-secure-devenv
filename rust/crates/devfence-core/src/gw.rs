@@ -43,7 +43,7 @@ struct GwOptions {
 }
 
 /// 1 to 5 digits without a leading zero; zero itself only when allowed.
-fn parse_port(s: &str, zero_ok: bool) -> Option<u16> {
+pub(crate) fn parse_port(s: &str, zero_ok: bool) -> Option<u16> {
     if s.is_empty() || s.len() > 5 || !s.bytes().all(|b| b.is_ascii_digit()) {
         return None;
     }
@@ -56,7 +56,7 @@ fn parse_port(s: &str, zero_ok: bool) -> Option<u16> {
     s.parse::<u16>().ok()
 }
 
-fn valid_gateway_host(s: &str) -> bool {
+pub(crate) fn valid_gateway_host(s: &str) -> bool {
     (1..=253).contains(&s.len())
         && s.bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'-')

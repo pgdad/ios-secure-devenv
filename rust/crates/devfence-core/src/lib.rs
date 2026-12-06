@@ -1,4 +1,5 @@
 pub mod cli;
+pub mod doctor;
 pub mod gw;
 mod policy;
 mod render;

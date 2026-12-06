@@ -1,7 +1,7 @@
 # devfence command line contract
 
 Both implementations must behave identically for everything in this file. Specified so
-far: the policy commands here, the gateway in `gw.md`, VM control in `vm.md` and the guest launcher in `run.md`.
+far: the policy commands here, the gateway in `gw.md`, VM control in `vm.md`, the guest launcher in `run.md` and the self-test in `doctor.md`.
 
 ## Commands
 
@@ -16,6 +16,7 @@ devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
 devfence gw              see gw.md
 devfence vm up|status|down   see vm.md
 devfence run             see run.md
+devfence doctor          see doctor.md
 devfence version
 ```
 
@@ -44,6 +45,7 @@ devfence version
 | 6 | The gateway could not start (`gw.md`) |
 | 7 | A VM step could not be done (`vm.md`) |
 | 8 | A check of `devfence run` failed (`run.md`) |
+| 9 | `devfence doctor` found a problem (`doctor.md`) |
 
 ## Diagnostics
 

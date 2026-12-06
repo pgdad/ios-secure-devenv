@@ -4,6 +4,8 @@
 Usage: DEVFENCE_BIN=path/to/devfence python3 conformance/runner/run_cases.py
 Needs pyyaml. Exit code 1 when any case fails.
 """
+import threading
+import socket
 import json
 import os
 import pathlib
@@ -33,6 +35,113 @@ def run(args, tmp, cwd=None, extra_env=None):
         else:
             env[name] = value.replace("$TMP", tmp)
     return subprocess.run([BIN, *args], cwd=os.path.join(tmp, cwd or ""), capture_output=True, timeout=30, env=env)
+
+
+class FakeGateway:
+    """Answers CONNECT with 200 for the targets in allow and 403 for the rest, and records them."""
+
+    def __init__(self, spec):
+        self.spec, self.connects = spec, []
+        self.tcp = socket.socket()
+        self.tcp.bind(("127.0.0.1", 0))
+        self.tcp.listen(16)
+        self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.udp.bind(("127.0.0.1", 0))
+        closed = socket.socket()
+        closed.bind(("127.0.0.1", 0))
+        self.closed = "127.0.0.1:%d" % closed.getsockname()[1]   # nothing listens here, TCP or UDP
+        closed.close()
+        self.open = "127.0.0.1:%d" % self.tcp.getsockname()[1]
+        self.dns = "127.0.0.1:%d" % self.udp.getsockname()[1]
+        threading.Thread(target=self.serve_tcp, daemon=True).start()
+        threading.Thread(target=self.serve_udp, daemon=True).start()
+
+    def serve_tcp(self):
+        while True:
+            try:
+                conn, _ = self.tcp.accept()
+            except OSError:
+                return
+            with conn:
+                conn.settimeout(5)
+                data = b""
+                try:
+                    while b"\r\n\r\n" not in data and len(data) < 4096:
+                        chunk = conn.recv(4096)
+                        if not chunk:
+                            break
+                        data += chunk
+                    words = data.split(b"\r\n")[0].decode("latin-1").split(" ")
+                    if len(words) != 3 or words[0] != "CONNECT" or words[2] != "HTTP/1.1":
+                        continue   # a direct probe, or not a tunnel request
+                    target = words[1]
+                    self.connects.append(target)
+                    if ("Host: " + target).encode() not in data.split(b"\r\n")[1:]:
+                        conn.sendall(b"HTTP/1.1 400 Bad Request\r\n\r\n")
+                    elif target in self.spec.get("mute", []):
+                        pass
+                    elif target in self.spec.get("garbage", []):
+                        conn.sendall(b"SSH-2.0-not-a-proxy\r\n")
+                    elif target in self.spec.get("allow", []):
+                        conn.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+                    else:
+                        conn.sendall(b"HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n")
+                except OSError:
+                    pass
+
+    def serve_udp(self):
+        while True:
+            try:
+                data, peer = self.udp.recvfrom(512)
+                self.udp.sendto(data[:2] + b"\x81\x80" + data[4:], peer)
+            except OSError:
+                return
+
+    def close(self):
+        self.tcp.close()
+        self.udp.close()
+
+
+INSTALL = {"agent": ("nono-agent", "profiles/nono-agent.json"), "test": ("nono-test", "profiles/nono-test.json"), "claude": ("claude", "managed/managed-settings.json")}
+
+
+def doctor_setup(tmp, spec, policy):
+    """Starts the fake gateway and installs rendered files, made by the binary under test."""
+    for name in spec.get("install", []):
+        target, where = INSTALL[name]
+        made = subprocess.run([BIN, "policy", "render", "--target", target, "--guest-home", os.path.join(tmp, "home"), "--no-verify-signature", "--now", "2026-12-05", policy],
+                              cwd=tmp, capture_output=True, timeout=30)
+        if made.returncode != 0:
+            raise SystemExit(f"cannot render {target} for a doctor case: {made.stderr.decode()[:300]}")
+        path = pathlib.Path(tmp, where)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(made.stdout)
+        path.chmod(0o644)
+    return FakeGateway(spec)
+
+
+CHECK_IDS = ["profiles", "managed-settings", "no-subscription", "gateway-allows", "gateway-refuses", "direct-blocked", "dns-blocked", "denied-paths"]
+
+
+def doctor_problems(stdout, expect):
+    try:
+        text = stdout.decode()
+        report = json.loads(text)
+        if text != json.dumps(report, sort_keys=True, indent=2, ensure_ascii=False) + "\n":
+            return ["stdout is not canonical JSON"]
+        if set(report) != {"checks", "ok"} or any(set(c) != {"detail", "id", "status"} or not isinstance(c["detail"], str) for c in report["checks"]):
+            return ["the report has wrong keys"]
+        if [c["id"] for c in report["checks"]] != CHECK_IDS:
+            return [f"checks are {[c['id'] for c in report['checks']]}"]
+        got = {c["id"]: c["status"] for c in report["checks"]}
+        problems = [f"{i} is {got[i]}, expected {expect['checks'][i]}" for i in CHECK_IDS if got[i] != expect["checks"][i]]
+        if report["ok"] is not ("fail" not in got.values()):
+            problems.append("ok does not fit the checks")
+        if any(c["status"] == "fail" and not c["detail"] for c in report["checks"]):
+            problems.append("a failed check has no detail")
+        return problems
+    except (ValueError, KeyError, TypeError) as error:
+        return [f"stdout is not a doctor report: {error}"]
 
 
 FAKE_NONO = """#!/bin/sh
@@ -118,7 +227,7 @@ def check(where, result, expect, stdout=None):
                 problems.append(f"diagnostics {got}, expected {expect['diagnostics']}")
         except ValueError as error:
             problems.append(f"stderr is not diagnostic JSON lines: {error}: {result.stderr.decode()[:300]}")
-    elif expect["exit"] != 0 and not result.stderr and "calls" not in expect:   # tart's own exit code has no message
+    elif expect["exit"] != 0 and not result.stderr and "calls" not in expect and "checks" not in expect:   # tart's own exit code has no message
         problems.append("an error exit needs a message on stderr")
     if stdout is not None and result.stdout != stdout:
         problems.append("stdout differs from the expected file")
@@ -149,13 +258,29 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
             fake_tart(tmp, case["tart"])
         if "nono" in case:
             fake_nono(tmp, case["nono"])
+        gateway = None
+        if "doctor" in case:
+            gateway = doctor_setup(tmp, case["doctor"], case["args"][-1])
         for name, mode in case.get("modes", {}).items():
             pathlib.Path(tmp, name).chmod(int(mode, 8))
         args = [a.replace("$TMP", tmp) for a in case["args"]]
+        if gateway:
+            down = case["doctor"].get("down")
+            args = [a.replace("$GW", gateway.closed if down else gateway.open).replace("$OPEN", gateway.open).replace("$CLOSED", gateway.closed).replace("$DNS", gateway.dns) for a in args]
         if args[:1] == ["policy"] and "--format" not in args:
             args = args[:2] + ["--format", "json"] + args[2:]
         stdout = case["expect"].get("stdout")
-        check(f"cli/{case['id']}", run(args, tmp, case.get("cwd"), case.get("env")), case["expect"], stdout.replace("$TMP", tmp).encode() if stdout is not None else None)
+        result = run(args, tmp, case.get("cwd"), case.get("env"))
+        if "checks" in case["expect"]:
+            problems = doctor_problems(result.stdout, case["expect"])
+            if gateway.connects != case["expect"].get("connects", []):
+                problems.append(f"the gateway was asked for {gateway.connects}, expected {case['expect'].get('connects', [])}")
+            if problems:
+                failures.append(f"cli/{case['id']}: " + "; ".join(problems))
+            result.stdout = b""
+        if gateway:
+            gateway.close()
+        check(f"cli/{case['id']}", result, case["expect"], stdout.replace("$TMP", tmp).encode() if stdout is not None else None)
         if "seen" in case["expect"]:
             seen_file = pathlib.Path(tmp, "bin", "seen")
             seen = dict(line.split("=", 1) for line in seen_file.read_text().splitlines()) if seen_file.exists() else {}

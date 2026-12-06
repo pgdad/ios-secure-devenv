@@ -1,0 +1,17 @@
+id: doctor-policy-without-claude
+feature: doctor
+args: [doctor, --gateway, $GW, --profile-dir, $TMP/profiles, --managed-settings, $TMP/managed/managed-settings.json,
+  --direct-probe, $CLOSED, --dns-probe, $CLOSED, --timeout, '1', --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+doctor:
+  allow: []
+  install: [agent, test]
+expect:
+  exit: 0
+  checks: {profiles: pass, managed-settings: skip, no-subscription: skip, gateway-allows: skip, gateway-refuses: pass,
+    direct-blocked: pass, dns-blocked: pass, denied-paths: skip}
+  connects: ['devfence-doctor.invalid:443']

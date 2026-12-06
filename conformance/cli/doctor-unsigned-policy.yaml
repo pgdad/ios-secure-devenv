@@ -1,0 +1,26 @@
+id: doctor-unsigned-policy
+feature: doctor
+args: [doctor, --gateway, $GW, --profile-dir, $TMP/profiles, --managed-settings, $TMP/managed/managed-settings.json,
+  --direct-probe, $CLOSED, --dns-probe, $CLOSED, --timeout, '1', --now, '2026-12-05', --format, json, --trusted-keys,
+  keys/trusted, policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production}
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+doctor:
+  allow: ['bedrock-runtime.us-east-1.amazonaws.com:443', 'ocsp.apple.com:80']
+  install: []
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S001, policy: p, pointer: ''}

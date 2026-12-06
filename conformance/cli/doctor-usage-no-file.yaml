@@ -1,0 +1,8 @@
+id: doctor-usage-no-file
+feature: doctor
+args: [doctor, --no-verify-signature]
+files: {}
+doctor:
+  allow: ['bedrock-runtime.us-east-1.amazonaws.com:443', 'ocsp.apple.com:80']
+  install: []
+expect: {exit: 2}

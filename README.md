@@ -15,7 +15,9 @@ forwarding, TLS and mTLS to the identity proxy with PEM files, and Kerberos or k
 credentials through a helper program in `gateway/helpers`). Policies are signed with
 Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
 `devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares,
-and `devfence run -- <command>` is the guest launcher that starts a command under nono; VM control, `run` and `doctor` are not written yet.
+and `devfence run -- <command>` is the guest launcher that starts a command under nono.
+`devfence doctor` is the guest self-test: installed files match the policy, the gateway
+allows and refuses the right hosts, and direct connections and DNS are blocked. `run` and `doctor` have not been run inside the guest yet.
 `DEVFENCE_GW=go just up` (or `rust`) runs the new gateway in place of the tinyproxy stand-in.
 Host names for the final product are placeholders.
 

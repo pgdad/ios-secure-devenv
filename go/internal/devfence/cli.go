@@ -147,6 +147,7 @@ const usage = `usage:
   devfence gw ... (see spec/gw.md)
   devfence vm up|status|down ... (see spec/vm.md)
   devfence run [--profile agent|test] -- <command>... (see spec/run.md)
+  devfence doctor ... <file> (see spec/doctor.md)
   devfence version
 `
 
@@ -319,6 +320,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == "vm" {
 		return vmMain(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "doctor" {
+		return doctorMain(args[1:], stdout, stderr)
 	}
 	if len(args) > 0 && args[0] == "run" {
 		return runMain(args[1:], stdout, stderr)

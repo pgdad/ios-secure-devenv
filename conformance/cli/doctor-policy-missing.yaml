@@ -1,0 +1,9 @@
+id: doctor-policy-missing
+feature: doctor
+args: [doctor, --gateway, $GW, --profile-dir, $TMP/profiles, --managed-settings, $TMP/managed/managed-settings.json,
+  --direct-probe, $CLOSED, --dns-probe, $CLOSED, --timeout, '1', --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files: {}
+doctor:
+  allow: ['bedrock-runtime.us-east-1.amazonaws.com:443', 'ocsp.apple.com:80']
+  install: []
+expect: {exit: 5}

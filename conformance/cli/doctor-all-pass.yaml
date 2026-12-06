@@ -1,0 +1,35 @@
+id: doctor-all-pass
+feature: doctor
+note: Installed files are made with policy render by the harness. Allowed targets are probed sorted by host, a direct
+  host on its lowest port; then the forbidden ones.
+args: [doctor, --gateway, $GW, --profile-dir, $TMP/profiles, --managed-settings, $TMP/managed/managed-settings.json,
+  --direct-probe, $CLOSED, --dns-probe, $CLOSED, --timeout, '1', --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: bedrock-runtime.us-east-1.amazonaws.com}
+      direct:
+      - host: ocsp.apple.com
+        ports: [443, 80]
+        reason: Certificate revocation checks
+        approvedBy: SEC-1
+        expires: '2027-06-30'
+    filesystem:
+      rules:
+      - {path: ~/work/app, kind: dir, access: rw}
+      - {path: ~/work/app/Secrets.xcconfig, kind: file, access: none}
+    agents:
+      claude: {provider: bedrock, model: us.anthropic.model-a}
+doctor:
+  allow: ['bedrock-runtime.us-east-1.amazonaws.com:443', 'ocsp.apple.com:80']
+  install: [agent, test, claude]
+expect:
+  exit: 0
+  checks: {profiles: pass, managed-settings: pass, no-subscription: pass, gateway-allows: pass, gateway-refuses: pass,
+    direct-blocked: pass, dns-blocked: pass, denied-paths: skip}
+  connects: ['bedrock-runtime.us-east-1.amazonaws.com:443', 'ocsp.apple.com:80', 'devfence-doctor.invalid:443',
+    'api.anthropic.com:443', 'claude.ai:443', 'platform.claude.com:443']
