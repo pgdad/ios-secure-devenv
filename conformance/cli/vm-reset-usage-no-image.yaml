@@ -1,0 +1,7 @@
+id: vm-reset-usage-no-image
+feature: vm-control
+args: [vm, reset]
+files: {}
+tart:
+  list: []
+expect: {exit: 2}

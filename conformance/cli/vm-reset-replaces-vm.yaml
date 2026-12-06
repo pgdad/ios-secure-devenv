@@ -1,0 +1,13 @@
+id: vm-reset-replaces-vm
+feature: vm-control
+args: [vm, reset, --image, golden, --yes]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect:
+  exit: 0
+  calls:
+  - [delete, ios-dev]
+  - [clone, golden, ios-dev]

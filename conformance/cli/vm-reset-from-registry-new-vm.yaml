@@ -1,0 +1,12 @@
+id: vm-reset-from-registry-new-vm
+feature: vm-control
+args: [vm, reset, --image, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef']
+files: {}
+tart:
+  list: []
+expect:
+  exit: 0
+  calls:
+  - [pull, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef']
+  - [clone, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    ios-dev]

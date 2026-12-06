@@ -1,0 +1,8 @@
+id: vm-reset-list-fails
+feature: vm-control
+args: [vm, reset, --image, golden]
+files: {}
+tart:
+  list: []
+  listExit: 1
+expect: {exit: 7}

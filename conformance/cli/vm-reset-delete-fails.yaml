@@ -1,0 +1,14 @@
+id: vm-reset-delete-fails
+feature: vm-control
+args: [vm, reset, --image, golden, --yes]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+  exit: 1
+  failOn: delete
+expect:
+  exit: 7
+  calls:
+  - [delete, ios-dev]

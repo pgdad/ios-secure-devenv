@@ -1,0 +1,7 @@
+id: vm-reset-usage-digest-without-repository-path
+feature: vm-control
+args: [vm, reset, --image, 'xcode@sha256:0000000000000000000000000000000000000000000000000000000000000000']
+files: {}
+tart:
+  list: []
+expect: {exit: 2}

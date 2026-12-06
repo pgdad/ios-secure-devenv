@@ -1,0 +1,10 @@
+id: vm-reset-existing-vm-needs-yes
+feature: vm-control
+note: Nothing is run without --yes when a VM would be deleted.
+args: [vm, reset, --image, golden]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 7}

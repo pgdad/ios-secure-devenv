@@ -1,0 +1,15 @@
+id: vm-reset-passes-clone-exit-code
+feature: vm-control
+args: [vm, reset, --image, golden, --yes]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+  exit: 3
+  failOn: clone
+expect:
+  exit: 3
+  calls:
+  - [delete, ios-dev]
+  - [clone, golden, ios-dev]

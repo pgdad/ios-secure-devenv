@@ -177,6 +177,8 @@ if [ "$1" = list ]; then
 fi
 for a in "$@"; do printf '%s\\n' "$a" >> "$d/calls"; done
 printf -- '--end--\\n' >> "$d/calls"
+# failOn: only that subcommand ends with the exit code, the others with 0
+if [ -s "$d/fail.on" ] && [ "$1" != "$(cat "$d/fail.on")" ]; then exit 0; fi
 exit "$(cat "$d/run.exit")"
 """
 
@@ -188,6 +190,7 @@ def fake_tart(tmp, spec):
     (folder / "list.out").write_text(listing if isinstance(listing, str) else json.dumps(listing, indent=2) + "\n")
     (folder / "list.exit").write_text(str(spec.get("listExit", 0)))
     (folder / "run.exit").write_text(str(spec.get("exit", 0)))
+    (folder / "fail.on").write_text(spec.get("failOn", ""))
     (folder / "tart").write_text(FAKE_TART)
     (folder / "tart").chmod(0o755)
 

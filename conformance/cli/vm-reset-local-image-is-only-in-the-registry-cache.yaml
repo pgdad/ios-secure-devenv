@@ -1,0 +1,8 @@
+id: vm-reset-local-image-is-only-in-the-registry-cache
+feature: vm-control
+args: [vm, reset, --image, golden]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: OCI, State: stopped, Running: false, Disk: 150}
+expect: {exit: 7}

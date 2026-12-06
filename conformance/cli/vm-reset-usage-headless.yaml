@@ -1,0 +1,8 @@
+id: vm-reset-usage-headless
+feature: vm-control
+args: [vm, reset, --image, golden, --headless]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 2}

@@ -1,0 +1,7 @@
+id: vm-reset-usage-image-looks-like-a-flag
+feature: vm-control
+args: [vm, reset, --image, --overwrite]
+files: {}
+tart:
+  list: []
+expect: {exit: 2}

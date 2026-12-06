@@ -19,8 +19,15 @@ PKR_VAR_dev_password=... packer build \
   images
 ```
 
-The result is a local Tart VM named `ios-dev-final` (`-var vm_name=...` changes it), ready
-for `devfence vm up`.
+The result is a local Tart VM named `ios-dev-final` (`-var vm_name=...` changes it). Keep it
+as the image and make the working VM from it; the same command later replaces a used VM
+with a fresh one:
+
+```sh
+devfence vm reset --image ios-dev-final [--yes]     # then: devfence vm up ...
+```
+
+From a registry the image is named by digest, `<repository>@sha256:<digest>`; a tag is refused.
 
 ## What happens in the guest
 

@@ -1,0 +1,8 @@
+id: vm-down-usage-yes
+feature: vm-control
+args: [vm, down, --yes]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 2}

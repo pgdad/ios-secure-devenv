@@ -1,0 +1,11 @@
+id: vm-reset-dry-run
+feature: vm-control
+note: A dry run needs no --yes and runs nothing.
+args: [vm, reset, --image, golden, --dry-run]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 0, stdout: "{\n  \"commands\": [\n    [\n      \"tart\",\n      \"delete\",\n      \"ios-dev\"\n\
+    \    ],\n    [\n      \"tart\",\n      \"clone\",\n      \"golden\",\n      \"ios-dev\"\n    ]\n  ]\n}\n"}

@@ -1,0 +1,15 @@
+id: vm-reset-pull-fails
+feature: vm-control
+note: A failed pull leaves the VM as it was.
+args: [vm, reset, --image, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  --yes]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+  exit: 1
+  failOn: pull
+expect:
+  exit: 7
+  calls:
+  - [pull, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef']

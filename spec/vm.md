@@ -1,11 +1,11 @@
 # VM control
 
-`devfence vm` starts, inspects and stops the Tart VM on the host. Its job is that the VM
+`devfence vm` starts, inspects, stops and recreates the Tart VM on the host. Its job is that the VM
 only ever starts with the isolation and the shares of a verified policy. Both
 implementations must behave identically for everything in this file.
 
-Not yet specified: creating or resetting the VM from a pinned image (Phase 4), and loading
-the pf anchor, which needs root (`gateway/pf-anchor.sh` does it for now).
+Not yet specified: loading the pf anchor, which needs root (`gateway/pf-anchor.sh` does it
+for now), and naming the image in the signed policy.
 
 ## Commands
 
@@ -15,6 +15,7 @@ devfence vm up     [--name <vm>] [--tart <program>] [--headless] [--dry-run]
                    (--trusted-keys <file> | --no-verify-signature) <file>
 devfence vm status [--name <vm>] [--tart <program>]
 devfence vm down   [--name <vm>] [--tart <program>]
+devfence vm reset  --image <image> [--name <vm>] [--tart <program>] [--yes] [--dry-run]
 ```
 
 - `--name` is the VM's name in Tart, default `ios-dev`. It matches
@@ -27,7 +28,7 @@ Exit code 7 means the VM step could not be done; a message on stderr says why.
 
 ## The VM list
 
-All three commands first run `<tart> list --format json` and read its output: a JSON list
+All commands first run `<tart> list --format json` and read its output: a JSON list
 of objects. The VM is the object whose `Name` is the name and whose `Source` is `local`;
 its `State` is a string. If the program cannot be run, exits with another code than 0, or
 prints something else, the exit code is 7.
@@ -73,3 +74,32 @@ Prints canonical JSON and exits with 0:
 
 No such VM: exit 7. `State` is not `running`: nothing is done, exit 0. Otherwise `devfence`
 replaces itself with `<tart> stop <name>`.
+
+## `vm reset`
+
+Recreates the VM from an image, so a guest is replaced, not repaired. Everything in the
+old VM is lost.
+
+`--image` is required and is one of:
+
+- a local VM, by a name that matches the pattern of `--name`. It is used as it is.
+- a registry image pinned by digest, `<repository>@sha256:<digest>`: the repository is 1
+  to 255 characters of `a-z`, `0-9`, `.`, `_`, `:`, `/` and `-`, starts with a letter or a
+  digit and has at least one `/`; the digest is 64 characters of `0-9` and `a-f`.
+
+Anything else, such as a registry image named by a tag, is a usage error: a tag can be
+moved to other content. `--image` equal to `--name` is a usage error too.
+
+1. The VM list is read. The VM's `State` is `running`: exit 7.
+2. A local image must be in the list with `Source` `local`, else exit 7; its `State` is
+   `running`: exit 7.
+3. The steps are, in this order:
+   - for a registry image, `<tart> pull <image>`;
+   - if the VM exists, `<tart> delete <name>`;
+   - `<tart> clone <image> <name>`.
+4. With `--dry-run` the steps are printed as canonical JSON, `{"commands": [[...], ...]}`
+   with the program as given, and the exit code is 0. Nothing is run.
+5. If the VM exists and `--yes` is not given: exit 7, and nothing is run.
+6. Each step but the last is run and waited for; if one ends with another exit code than
+   0, exit 7 and the later steps are not run. So a failed pull leaves the VM as it was.
+   `devfence` then replaces itself with the last step, and the exit code is Tart's.

@@ -1,0 +1,9 @@
+id: vm-reset-dry-run-vm-running
+feature: vm-control
+args: [vm, reset, --image, golden, --dry-run]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: ios-dev, Source: local, State: running, Running: true, Disk: 150}
+expect: {exit: 7}

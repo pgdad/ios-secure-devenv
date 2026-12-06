@@ -1,0 +1,12 @@
+id: vm-reset-new-vm-from-local-image
+feature: vm-control
+note: 'No VM yet: nothing is deleted, so --yes is not needed.'
+args: [vm, reset, --image, golden]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+expect:
+  exit: 0
+  calls:
+  - [clone, golden, ios-dev]

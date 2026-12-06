@@ -17,6 +17,7 @@ const USAGE: &str = "usage:
                      [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
   devfence vm status [--name <vm>] [--tart <program>]
   devfence vm down   [--name <vm>] [--tart <program>]
+  devfence vm reset  --image <image> [--name <vm>] [--tart <program>] [--yes] [--dry-run]
 ";
 
 struct VmOptions {
@@ -24,8 +25,10 @@ struct VmOptions {
     action: String,
     name: String,
     tart: String,
+    image: String,
     headless: bool,
     dry_run: bool,
+    yes: bool,
 }
 
 fn valid_vm_name(name: &str) -> bool {
@@ -36,12 +39,33 @@ fn valid_vm_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'_' | b'-'))
 }
 
+/// A registry image pinned by digest: `<repository>@sha256:<64 hex digits>`.
+fn pinned_image(image: &str) -> bool {
+    let Some((repository, digest)) = image.split_once("@sha256:") else {
+        return false;
+    };
+    let r = repository.as_bytes();
+    (1..=255).contains(&r.len())
+        && (r[0].is_ascii_lowercase() || r[0].is_ascii_digit())
+        && r.contains(&b'/')
+        && r.iter().all(|c| {
+            c.is_ascii_lowercase()
+                || c.is_ascii_digit()
+                || matches!(c, b'.' | b'_' | b':' | b'/' | b'-')
+        })
+        && digest.len() == 64
+        && digest
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
 fn parse_args(args: &[String]) -> Result<VmOptions, String> {
     let action = match args.first().map(String::as_str) {
-        Some(a @ ("up" | "status" | "down")) => a.to_string(),
-        _ => return Err("vm needs up, status or down".into()),
+        Some(a @ ("up" | "status" | "down" | "reset")) => a.to_string(),
+        _ => return Err("vm needs up, status, down or reset".into()),
     };
     let up = action == "up";
+    let reset = action == "reset";
     let mut v = VmOptions {
         policy: Options {
             command: "render".into(),
@@ -52,8 +76,10 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
         action,
         name: "ios-dev".into(),
         tart: "tart".into(),
+        image: String::new(),
         headless: false,
         dry_run: false,
+        yes: false,
     };
     let mut positional = Vec::new();
     let rest = &args[1..];
@@ -64,8 +90,13 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
         match a {
             "--no-verify-signature" if up => v.policy.no_verify = true,
             "--headless" if up => v.headless = true,
-            "--dry-run" if up => v.dry_run = true,
-            _ if a == "--name" || a == "--tart" || (up && policy_flag) => {
+            "--dry-run" if up || reset => v.dry_run = true,
+            "--yes" if reset => v.yes = true,
+            _ if a == "--name"
+                || a == "--tart"
+                || (up && policy_flag)
+                || (reset && a == "--image") =>
+            {
                 if i + 1 >= rest.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -77,6 +108,7 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
                 match a {
                     "--name" => v.name = value,
                     "--tart" => v.tart = value,
+                    "--image" => v.image = value,
                     "--policy-dir" => v.policy.policy_dir = value,
                     "--now" => v.policy.now = value,
                     "--format" => v.policy.format = value,
@@ -97,6 +129,14 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
     if !up {
         if !positional.is_empty() {
             return Err(format!("vm {} takes no policy file", v.action));
+        }
+        if reset {
+            if !valid_vm_name(&v.image) && !pinned_image(&v.image) {
+                return Err("--image must be a local VM name or a registry image pinned with @sha256:<digest>".into());
+            }
+            if v.image == v.name {
+                return Err("--image and --name are the same VM".into());
+            }
         }
         return Ok(v);
     }
@@ -148,8 +188,8 @@ fn unescape_slashes(text: &str) -> String {
     out
 }
 
-/// Reads the VM list. Ok(None) when there is no such local VM.
-fn vm_state(tart: &str, name: &str) -> Result<Option<String>, String> {
+/// Reads the VM list.
+fn vm_list(tart: &str) -> Result<Vec<Value>, String> {
     let output = Command::new(tart)
         .args(["list", "--format", "json"])
         .output()
@@ -163,7 +203,12 @@ fn vm_state(tart: &str, name: &str) -> Result<Option<String>, String> {
     let Some(Value::Arr(list)) = parsed else {
         return Err(format!("{tart} list did not print a JSON list"));
     };
-    for entry in &list {
+    Ok(list)
+}
+
+/// Finds a local VM in the list. Ok(None) when there is none.
+fn vm_state(list: &[Value], tart: &str, name: &str) -> Result<Option<String>, String> {
+    for entry in list {
         if !matches!(entry, Value::Obj(_)) {
             return Err(format!("{tart} list did not print a list of objects"));
         }
@@ -189,6 +234,85 @@ fn expand_home(path: &str) -> String {
         return std::env::var("HOME").unwrap_or_default() + &path[1..];
     }
     path.to_string()
+}
+
+/// Runs one Tart step and reports whether it ended with exit code 0.
+fn run_and_wait(command: &[String]) -> bool {
+    match Command::new(&command[0]).args(&command[1..]).status() {
+        Ok(status) if status.success() => true,
+        Ok(status) => {
+            eprintln!("devfence: {} {} failed: {status}", command[0], command[1]);
+            false
+        }
+        Err(error) => {
+            eprintln!("devfence: cannot run {}: {error}", command[0]);
+            false
+        }
+    }
+}
+
+fn reset(v: &VmOptions, list: &[Value], state: Option<String>) -> i32 {
+    if state.as_deref() == Some("running") {
+        eprintln!("devfence: VM {} is running; stop it first", v.name);
+        return EXIT_VM;
+    }
+    let remote = pinned_image(&v.image);
+    if !remote {
+        match vm_state(list, &v.tart, &v.image) {
+            Err(message) => {
+                eprintln!("devfence: {message}");
+                return EXIT_VM;
+            }
+            Ok(None) => {
+                eprintln!(
+                    "devfence: there is no local VM named {} to use as the image",
+                    v.image
+                );
+                return EXIT_VM;
+            }
+            Ok(Some(image_state)) if image_state == "running" => {
+                eprintln!(
+                    "devfence: the image VM {} is running; stop it first",
+                    v.image
+                );
+                return EXIT_VM;
+            }
+            Ok(Some(_)) => {}
+        }
+    }
+    let step = |words: &[&str]| -> Vec<String> {
+        std::iter::once(v.tart.as_str())
+            .chain(words.iter().copied())
+            .map(str::to_string)
+            .collect()
+    };
+    let mut steps = Vec::new();
+    if remote {
+        steps.push(step(&["pull", &v.image]));
+    }
+    if state.is_some() {
+        steps.push(step(&["delete", &v.name]));
+    }
+    steps.push(step(&["clone", &v.image, &v.name]));
+    if v.dry_run {
+        let commands = Value::Arr(steps.iter().map(|s| str_list(s)).collect());
+        print!("{}", canonical_json(&object(vec![("commands", commands)])));
+        return EXIT_OK;
+    }
+    if state.is_some() && !v.yes {
+        eprintln!(
+            "devfence: VM {} exists; reset deletes it and everything in it. Give --yes to go on",
+            v.name
+        );
+        return EXIT_VM;
+    }
+    let (last, before) = steps.split_last().expect("there is always a clone step");
+    for step in before {
+        if !run_and_wait(step) {
+            return EXIT_VM;
+        }
+    }
+    replace_with(last)
 }
 
 /// Runs `devfence vm` and returns the exit code.
@@ -222,13 +346,18 @@ pub fn main(args: &[String]) -> i32 {
         };
         shares = sorted_shares(&eff);
     }
-    let state = match vm_state(&v.tart, &v.name) {
-        Ok(state) => state,
+    let listed = vm_list(&v.tart)
+        .and_then(|list| vm_state(&list, &v.tart, &v.name).map(|state| (list, state)));
+    let (list, state) = match listed {
+        Ok(found) => found,
         Err(message) => {
             eprintln!("devfence: {message}");
             return EXIT_VM;
         }
     };
+    if v.action == "reset" {
+        return reset(&v, &list, state);
+    }
     if v.action == "status" {
         let state = state.unwrap_or_else(|| "missing".to_string());
         print!(

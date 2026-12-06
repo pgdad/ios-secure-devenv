@@ -1,0 +1,8 @@
+id: vm-reset-usage-image-by-tag
+feature: vm-control
+note: A tag can be moved to other content; only a digest pins a registry image.
+args: [vm, reset, --image, 'registry.example-company.com/macos/xcode:27.2']
+files: {}
+tart:
+  list: []
+expect: {exit: 2}

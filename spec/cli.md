@@ -14,7 +14,7 @@ devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
                          [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
 devfence gw              see gw.md
-devfence vm up|status|down   see vm.md
+devfence vm up|status|down|reset   see vm.md
 devfence run             see run.md
 devfence doctor          see doctor.md
 devfence guard           see run.md

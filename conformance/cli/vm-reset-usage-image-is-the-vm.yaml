@@ -1,0 +1,8 @@
+id: vm-reset-usage-image-is-the-vm
+feature: vm-control
+args: [vm, reset, --image, ios-dev]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 2}

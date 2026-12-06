@@ -1,0 +1,7 @@
+id: vm-reset-usage-short-digest
+feature: vm-control
+args: [vm, reset, --image, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde']
+files: {}
+tart:
+  list: []
+expect: {exit: 2}

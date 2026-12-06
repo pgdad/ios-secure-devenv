@@ -1,0 +1,16 @@
+id: vm-reset-from-registry
+feature: vm-control
+note: A registry image is pulled before the old VM is deleted.
+args: [vm, reset, --image, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  --yes]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect:
+  exit: 0
+  calls:
+  - [pull, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef']
+  - [delete, ios-dev]
+  - [clone, 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    ios-dev]
