@@ -3,8 +3,10 @@ check-final:
     zsh guest/check-final.sh
 
 
-# Start the VM, the pf anchor and the gateway (development phase).
+# Start the VM, the pf anchor and the gateway through devfence (development phase).
+# DEVFENCE_IMPL=go (default) or rust picks the binary.
 up:
+    just build-${DEVFENCE_IMPL:-go}
     zsh dev-up.sh
 
 pf-status:

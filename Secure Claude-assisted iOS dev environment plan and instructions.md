@@ -386,7 +386,7 @@ Six phases, each closed by an exit check rather than a date; Phase 1 proves the 
 | Phase | Work | Exit check |
 | --- | --- | --- |
 | 0. Approvals | Legal review of Tart and Softnet (FSL, OpenAI ownership), nono and herdr (Apache-2.0); security review of this design; identity proxy details (auth type, CA, allow-list process); Bedrock access and model ids; internal mirrors for Homebrew, Xcode, Claude Code, nono, herdr | Written sign-off; mirror URLs and proxy details known |
-| 1. Manual prototype | Follow the setup instructions below on one M5 and one M4 Mac (the minimum supported), with a stand-in gateway; run a sample iOS app build, Simulator tests and a host-side device install | Every check in step 8 of the instructions passes on both Macs |
+| 1. Manual prototype | Follow the setup instructions below on one M5 and one M4 Mac (the minimum supported), first with a stand-in gateway, later `devfence gw`; run a sample iOS app build, Simulator tests and a host-side device install | Every check in step 8 of the instructions passes on both Macs |
 | 2. Spec and policy compiler | Write `spec/policy.schema.json`, `cli.md`, conformance cases; implement `policy validate` and `policy render` in Rust and Go side by side | Both binaries pass all render and CLI cases; differential fuzzing finds no disagreement |
 | 3. Gateway and VM control | Implement `gw`, `vm`, `run`, `doctor` in both languages; pf anchor; Kerberos or mTLS upstream auth | Gateway conformance passes in both; `devfence doctor` green on M4 and M5 |
 | 4. Image and packaging | Packer template for the guest image (Xcode, Claude Code, nono, herdr, managed settings, CA, non-admin dev user); signed policies; MDM package for the host; logs to the SIEM | Fresh Mac goes from MDM enrolment to a working workspace with one command |
@@ -430,7 +430,7 @@ The default is a subscription token, because it needs neither the Keychain nor a
 
 ### Network
 
-During development the guest allow-list is `api.anthropic.com`, `platform.claude.com` and `claude.ai` ([network config](https://code.claude.com/docs/en/network-config.md)). If no identity proxy is available, the stand-in gateway connects to the listed hosts directly and still denies everything else.
+During development the guest allow-list is `api.anthropic.com`, `platform.claude.com` and `claude.ai` ([network config](https://code.claude.com/docs/en/network-config.md)). If no identity proxy is available, the gateway connects to the listed hosts directly and still denies everything else.
 
 ### Guardrails: the final tooling never uses a subscription
 
@@ -456,11 +456,11 @@ During development the guest allow-list is `api.anthropic.com`, `platform.claude
 
 The development Mac (M5 Max, macOS 27.2.1) has Tart 2.42.0, Softnet 0.26.0 (SUID root), Xcode 27.2 with the iOS 27.2 Simulator runtime, Go 1.27.4 and the rest of the host tooling installed. Tart and Softnet now install from `openai/tools/tart` and `openai/tools/softnet`; the `cirruslabs/cli` formulae named in step 1 have moved.
 
-Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription token sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app; the host pf anchor; herdr panes through `claude-safe`.
+Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the gateway; subscription token sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app; the host pf anchor; herdr panes through `claude-safe`.
 
 Still open in Phase 1: the unsandboxed-agent detection above, a device install from the host, and the whole run on an M4 Mac, the minimum supported model.
 
-Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` and forwards plain HTTP requests (system OCSP checks on port 80), and gets a Kerberos or keychain credential for the identity proxy from a helper program (`gateway/helpers`; the Kerberos helper is untested against a real KDC). It speaks TLS to an `https://` identity proxy and offers a client certificate for auth type `mtls`, from PEM files; a key that stays in the keychain is not supported yet. Policies carry a detached Ed25519 signature (`<policy>.sig`, format in `spec/policy.md`, made by `tools/sign-policy.sh`) that every command verifies against `--trusted-keys`; rollback to an older signed policy is not detected. `devfence vm up|status|down` (`spec/vm.md`) starts the Tart VM in the foreground with the policy's isolation arguments and shares; creating the VM from an image and loading the pf anchor are not part of it yet. `devfence run -- <command>` (`spec/run.md`) is the guest launcher for the final product: it checks the working folder and the profile file, drops subscription and API key variables, and starts the command under nono with the agent or test profile. The development launchers `claude-safe` and `devfence-test` stay for the subscription phase. `devfence doctor` (`spec/doctor.md`) is the guest self-test: the installed nono profiles and managed settings equal what the policy renders, no subscription credentials exist when the provider is Bedrock, the gateway allows every listed host and refuses others, a direct connection and a DNS query get nowhere, and, run inside the sandbox with `--sandboxed`, the denied paths cannot be read. `run` and `doctor` pass the conformance suite and have been run inside the guest with the real nono; the development provisioning installs `devfence` and everything it renders. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
+Phase 3 is written: `gw`, `vm`, `run` and `doctor` exist in both languages, and `just up` runs the host side through them (`devfence vm up`, the pf anchor from `policy render --target pf`, `devfence gw`). `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` and forwards plain HTTP requests (system OCSP checks on port 80), and gets a Kerberos or keychain credential for the identity proxy from a helper program (`gateway/helpers`; the Kerberos helper is untested against a real KDC). It speaks TLS to an `https://` identity proxy and offers a client certificate for auth type `mtls`, from PEM files; a key that stays in the keychain is not supported yet. Policies carry a detached Ed25519 signature (`<policy>.sig`, format in `spec/policy.md`, made by `tools/sign-policy.sh`) that every command verifies against `--trusted-keys`; rollback to an older signed policy is not detected. `devfence vm up|status|down` (`spec/vm.md`) starts the Tart VM in the foreground with the policy's isolation arguments and shares; creating the VM from an image and loading the pf anchor are not part of it yet. `devfence run -- <command>` (`spec/run.md`) is the guest launcher for the final product: it checks the working folder and the profile file, drops subscription and API key variables, and starts the command under nono with the agent or test profile. The development launchers `claude-safe` and `devfence-test` stay for the subscription phase. `devfence doctor` (`spec/doctor.md`) is the guest self-test: the installed nono profiles and managed settings equal what the policy renders, no subscription credentials exist when the provider is Bedrock, the gateway allows every listed host and refuses others, a direct connection and a DNS query get nowhere, and, run inside the sandbox with `--sandboxed`, the denied paths cannot be read. `run` and `doctor` pass the conformance suite and have been run inside the guest with the real nono; the development provisioning installs `devfence` and everything it renders. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
 
 ## Setup instructions (Phase 1 prototype)
 
@@ -485,21 +485,17 @@ tart set ios-dev --cpu 6 --memory 16384 --disk-size 150
 
 Cloned Tart images ship with user `admin` and password `admin`; change the password and create a separate non-admin user `dev` on first boot.
 
-**3. Start a stand-in gateway on the host.** Until `devfence gw` exists, any forward proxy that can chain to an upstream and filter by host will do, for example tinyproxy. It must listen only on the VM network's host address. With Softnet that address changes at every start (see step 4), so read it from `bridge100` after the VM is up (`gateway/run-dev.sh` does this and renders the config below); confirm it with `ifconfig bridge100` once the VM is running).
+**3. The gateway on the host.** `devfence gw` is the gateway (`spec/gw.md`). It must listen only on the VM network's host address. With Softnet that address changes at every start (see step 4), so `dev-up.sh` reads it from `bridge100` after the VM is up (`gateway/bridge.sh`) and starts:
 
-```text
-# /opt/homebrew/etc/tinyproxy/tinyproxy.conf (stand-in only)
-Listen <bridge100 address>   # changes at every start; rendered by gateway/run-dev.sh
-Port 3128
-Upstream http idproxy.example-company.com:8080
-FilterDefaultDeny Yes
-Filter "/opt/homebrew/etc/tinyproxy/allow.txt"
-ConnectPort 443
+```sh
+devfence gw --listen <bridge100 address>:3128 --allow-from <bridge100 subnet> --trusted-keys <keys> <policy>
 ```
 
-The stand-in cannot add Kerberos to the upstream hop, so use a proxy account or device certificate the identity proxy team approves for the prototype.
+The first prototype used tinyproxy as a stand-in; it is gone from the repository. For the identity proxy hop see `spec/gw.md`: Kerberos or keychain credentials through a helper program, or a client certificate.
 
 **4. Run the VM with default-deny egress and scoped shares.**
+
+`devfence vm up <policy>` builds this command from the policy (`spec/vm.md`); by hand it is:
 
 ```bash
 tart run ios-dev \
@@ -513,7 +509,7 @@ Shares appear in the guest under `/Volumes/My Shared Files/<name>`; `specs` is r
 
 **Softnet picks its own network.** With Softnet the VM does not get `192.168.64.0/24`. Softnet creates a private `/29` network that avoids the host's existing subnets, and it chooses a different one at every start (seen on 5 Dec 2026: `192.168.86.32/29`, `192.168.82.208/29`, `172.31.44.56/29`, `192.168.96.96/29`). A fixed address such as `192.168.64.1/32` therefore matches nothing. Use the target `@host`, which Softnet resolves to the VM network's gateway, that is this Mac. The two rules above let the VM open TCP connections to the host on port 3128 only (the gateway) and let the host open TCP connections to the VM on port 22 only (SSH). Everything else is blocked, including DNS, ping and the local network. Anything that needs the gateway's address must follow it:
 
-- On the host, the gateway reads the bridge address after the VM starts (`gateway/run-dev.sh`), and the stand-in's `Listen` and `Allow` lines are rendered from it.
+- On the host, `dev-up.sh` reads the bridge address after the VM starts (`gateway/bridge.sh`) and passes it to `devfence gw` as `--listen` and `--allow-from`.
 - In the guest, a root LaunchDaemon keeps the name `gateway.devfence` pointing at the default gateway, and nono's `upstream_proxy` uses `gateway.devfence:3128`.
 - The pf anchor in step 5 must be generated the same way, not hard-coded.
 
@@ -522,7 +518,7 @@ SSH key login may fail while the guest is still starting; wait for the login scr
 **5. Add the host pf anchor as a second wall.** pf is not an Apple-supported API, so treat it as defence in depth only. The rules are generated from `bridge100` at each VM start, because the subnet changes every time (see step 4):
 
 ```text
-# anchor "devfence", generated by gateway/pf-anchor.sh
+# anchor "devfence", from: devfence policy render --target pf --vm-net <subnet> --host-ip <address>
 vm_net = "<bridge100 subnet>"
 host_ip = "<bridge100 address>"
 pass in quick on bridge100 inet proto tcp from $vm_net to $host_ip port 3128 keep state
@@ -532,7 +528,7 @@ block drop in quick on bridge100 inet from $vm_net to any
 block drop in quick on bridge100 inet6 all
 ```
 
-`sudo zsh gateway/pf-anchor.sh up` adds an `anchor "devfence"` line to `/etc/pf.conf` once (keeping a backup), loads the rules into that anchor and enables pf; `down` flushes them and `status` shows the per-rule counters. The `pass out` rule keeps state so that replies to the host's SSH sessions get back in. `just up` (`dev-up.sh`) starts the VM, loads the anchor and runs the gateway in one terminal. macOS updates can reset `/etc/pf.conf`; `up` adds the line again.
+`sudo zsh gateway/pf-anchor.sh up <rules file>` (the file is the rendered `pf` target) adds an `anchor "devfence"` line to `/etc/pf.conf` once (keeping a backup), loads the rules into that anchor and enables pf; `down` flushes them and `status` shows the per-rule counters. The `pass out` rule keeps state so that replies to the host's SSH sessions get back in. `just up` (`dev-up.sh`) starts the VM, loads the anchor and runs the gateway in one terminal. macOS updates can reset `/etc/pf.conf`; `up` adds the line again.
 
 Tested 5 Dec 2026 with the anchor loaded: SSH from the host, the gateway (200 for an allowed host, 403 for another) and `claude-safe` work; other host ports, ping, direct internet and DNS from the VM stay blocked. Softnet blocks the same traffic first, so these checks do not exercise pf on its own; use the counters from `status`, or a VM started without Softnet rules, to see pf block by itself.
 

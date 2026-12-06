@@ -18,16 +18,17 @@ Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
 and `devfence run -- <command>` is the guest launcher that starts a command under nono.
 `devfence doctor` is the guest self-test: installed files match the policy, the gateway
 allows and refuses the right hosts, and direct connections and DNS are blocked. Both have been run inside the guest with the real nono.
-`DEVFENCE_GW=go just up` (or `rust`) runs the new gateway in place of the tinyproxy stand-in.
+`just up` runs the whole host side through `devfence`: `vm up`, the rendered pf anchor and
+`gw`. `DEVFENCE_IMPL=rust just up` uses the Rust binary instead of the Go one.
 Host names for the final product are placeholders.
 
 ## Layers
 
 | Layer | What it does | Where |
 | --- | --- | --- |
-| Tart VM with Softnet | Default-deny egress; the guest can reach only the gateway port on the host | `guest/run-vm.sh` |
+| Tart VM with Softnet | Default-deny egress; the guest can reach only the gateway port on the host | `devfence vm up` |
 | Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
-| Gateway | Allow-list proxy; stand-in tinyproxy for now | `gateway/` |
+| Gateway | Allow-list proxy on the host, the only address the VM can reach | `devfence gw` |
 | nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. In development both are rendered in the guest from `spec/examples/dev-baseline.yaml` | `guest/configure-dev.sh`, `guest/final/` |
 | Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest | `guest/dev/` |
 | Managed settings | Provider lock, permission deny rules, managed hooks only; rendered from the policy in development | `guest/configure-dev.sh`, `guest/final/` |
@@ -41,7 +42,7 @@ API key.
 
 ## Requirements
 
-A Mac with an M4 or newer chip, with Tart, Softnet, tinyproxy, `jq`, `just` and Xcode. See step 1 of
+A Mac with an M4 or newer chip, with Tart, Softnet, `jq`, `just`, Go or Rust, and Xcode. See step 1 of
 the plan; `host-admin-steps.sh` holds the steps that need a password.
 
 ## Use (development phase)
@@ -59,7 +60,7 @@ zsh guest/provision-dev.sh --with-token   # token from .env.dev; see the plan, "
 Each session, on the host:
 
 ```sh
-just up          # start the VM, load the pf anchor (asks for your password), run the gateway
+just up          # build devfence, start the VM, load the pf anchor (asks for your password), run the gateway
 ```
 
 Then, in the guest as `dev`, from `~/work` or a VM share:
