@@ -107,7 +107,7 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
     if set(expect) - {"exit", "diagnostics", "stdout", "calls", "seen", "checks", "connects"} or not isinstance(expect.get("exit"), int):
         bad(where, "expect needs exit, and may have diagnostics and stdout")
         continue
-    if expect["exit"] in (2, 5, 6, 7, 8) or args[0] == "version" or (args[0] in ("vm", "run", "doctor", "guard") and "diagnostics" not in expect):
+    if expect["exit"] in (2, 5, 6, 7, 8, 10) or args[0] == "version" or (args[0] in ("vm", "run", "doctor", "guard", "audit") and "diagnostics" not in expect):
         if "diagnostics" in expect:
             bad(where, "usage, I/O and version cases have no diagnostics")
         continue

@@ -37,3 +37,8 @@ parity count="400" seed="1": build-go build-rust
 # Kerberos credential helper for `devfence gw` (see spec/gw.md).
 build-helpers:
     cc -O2 -Wall -o gateway/helpers/negotiate gateway/helpers/negotiate.c -framework GSS
+
+# Bundle the gateway log and the guest's nono sessions as JSON lines (see spec/audit.md).
+audit *args:
+    just build-${DEVFENCE_IMPL:-go}
+    zsh tools/audit-collect.sh {{args}}

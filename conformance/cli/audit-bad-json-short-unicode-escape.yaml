@@ -1,0 +1,10 @@
+id: audit-bad-json-short-unicode-escape
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"listening"}
+
+      {"time":"2026-12-06T12:00:00Z","s":"\u12"}
+
+      '}
+expect: {exit: 10}

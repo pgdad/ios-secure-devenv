@@ -1,0 +1,19 @@
+id: audit-since-and-until
+feature: audit-export
+note: --since is inclusive, --until is exclusive.
+args: [audit, export, --gateway-log, logs/gw.jsonl, --since, '2026-12-06T13:00:00+01:00', --until, '2026-12-06T13:00:00Z']
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T11:59:59.999Z","event":"connect","id":1}
+
+      {"time":"2026-12-06T12:00:00Z","event":"connect","id":1}
+
+      {"time":"2026-12-06T12:30:00Z","event":"connect","id":1}
+
+      {"time":"2026-12-06T13:00:00Z","event":"connect","id":1}
+
+      '}
+expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"connect","id":1}}
+
+    {"source":"gateway","time":"2026-12-06T12:30:00.000Z","record":{"time":"2026-12-06T12:30:00Z","event":"connect","id":1}}
+
+    '}

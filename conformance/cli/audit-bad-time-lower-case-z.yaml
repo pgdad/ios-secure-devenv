@@ -1,0 +1,8 @@
+id: audit-bad-time-lower-case-z
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:00z","event":"connect","id":1}
+
+      '}
+expect: {exit: 10}

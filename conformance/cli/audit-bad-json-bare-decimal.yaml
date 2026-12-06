@@ -1,0 +1,10 @@
+id: audit-bad-json-bare-decimal
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"listening"}
+
+      {"time":"2026-12-06T12:00:00Z","n":1.}
+
+      '}
+expect: {exit: 10}

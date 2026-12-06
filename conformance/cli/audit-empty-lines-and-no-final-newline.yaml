@@ -1,0 +1,16 @@
+id: audit-empty-lines-and-no-final-newline
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '
+
+
+      {"time":"2026-12-06T12:00:00Z","event":"listening"}
+
+
+      {"time":"2026-12-06T12:00:01Z","event":"connect","id":1}'}
+expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"listening"}}
+
+    {"source":"gateway","time":"2026-12-06T12:00:01.000Z","record":{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}}
+
+    '}

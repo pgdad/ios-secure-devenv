@@ -37,3 +37,7 @@ features:
     spec: [run.md, render.md]
     rust: done
     go: done
+  - id: audit-export
+    spec: [audit.md, gw.md]
+    rust: done
+    go: done

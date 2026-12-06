@@ -1,0 +1,8 @@
+id: audit-bad-time-feb-30
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-02-30T12:00:00Z","event":"connect","id":1}
+
+      '}
+expect: {exit: 10}

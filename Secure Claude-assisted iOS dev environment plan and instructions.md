@@ -231,7 +231,7 @@ The glue nobody ships off the shelf is policy compilation and the host-side egre
 | `devfence vm up / down / status / reset` | Create the VM from a pinned image, attach shares read-only or read-write, start it on the isolated network, apply the pf anchor |
 | `devfence run -- <cmd>` | Inside the guest: start `claude` or `herdr` under nono with the rendered profile, proxy variables and CA bundle set |
 | `devfence doctor` | Self-test: proxy reachable, direct internet blocked, DNS blocked, denied paths unreadable, policy signature valid |
-| `devfence audit export` | Bundle gateway, nono and Claude Code logs as JSON lines for the company's SIEM |
+| `devfence audit export` | Merge the gateway log and nono's session records into JSON lines for the company's SIEM (`spec/audit.md`). Claude Code's telemetry goes out over OTLP and is not part of it |
 
 Why the gateway matters: it keeps the identity proxy credential on the host, so the guest and the agent never hold it, and it gives one log of every connection the VM attempted.
 

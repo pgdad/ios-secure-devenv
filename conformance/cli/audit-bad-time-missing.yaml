@@ -1,0 +1,8 @@
+id: audit-bad-time-missing
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"event":"connect"}
+
+      '}
+expect: {exit: 10}

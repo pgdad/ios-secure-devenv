@@ -1,0 +1,15 @@
+id: audit-nono-dir-ignores-other-files
+feature: audit-export
+note: Every file whose name ends in .json counts, a folder does not.
+args: [audit, export, --nono-dir, nono]
+files:
+  nono/a.json: {$raw: "{\n  \"session_id\": \"a\",\n  \"started\": \"2026-12-06T04:00:00.500999-08:00\",\n  \"exit_code\"\
+      : 0\n}\n"}
+  nono/notes.txt: {$raw: not json}
+  nono/sub.json/x.json: {$raw: not json}
+  nono/.json: {$raw: '{"started":"2026-12-06T13:00:00Z"}'}
+expect: {exit: 0, stdout: '{"source":"nono","time":"2026-12-06T12:00:00.500Z","record":{"session_id":"a","started":"2026-12-06T04:00:00.500999-08:00","exit_code":0}}
+
+    {"source":"nono","time":"2026-12-06T13:00:00.000Z","record":{"started":"2026-12-06T13:00:00Z"}}
+
+    '}

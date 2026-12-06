@@ -1,0 +1,7 @@
+id: audit-bad-json-tab-in-string
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: "{\"time\":\"2026-12-06T12:00:00Z\",\"event\":\"listening\"}\n{\"time\":\"2026-12-06T12:00:00Z\"\
+      ,\"s\":\"a\tb\"}\n"}
+expect: {exit: 10}

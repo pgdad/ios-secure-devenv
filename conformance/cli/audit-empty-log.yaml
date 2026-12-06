@@ -1,0 +1,6 @@
+id: audit-empty-log
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: ''}
+expect: {exit: 0, stdout: ''}

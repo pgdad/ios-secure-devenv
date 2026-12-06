@@ -1,0 +1,8 @@
+id: audit-bad-time-before-1970
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"1969-12-31T23:59:59Z","event":"connect","id":1}
+
+      '}
+expect: {exit: 10}

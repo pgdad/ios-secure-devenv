@@ -1,0 +1,5 @@
+id: audit-usage-missing-value
+feature: audit-export
+args: [audit, export, --gateway-log]
+files: {}
+expect: {exit: 2}

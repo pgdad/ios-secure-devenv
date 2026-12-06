@@ -1,0 +1,5 @@
+id: audit-usage-no-input
+feature: audit-export
+args: [audit, export]
+files: {}
+expect: {exit: 2}

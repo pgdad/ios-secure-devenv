@@ -1,0 +1,8 @@
+id: audit-bad-time-nested-only
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"x":{"time":"2026-12-06T12:00:00Z"}}
+
+      '}
+expect: {exit: 10}

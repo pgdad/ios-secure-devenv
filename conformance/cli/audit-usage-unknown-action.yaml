@@ -1,0 +1,5 @@
+id: audit-usage-unknown-action
+feature: audit-export
+args: [audit, import]
+files: {}
+expect: {exit: 2}

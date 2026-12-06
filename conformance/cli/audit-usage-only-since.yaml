@@ -1,0 +1,5 @@
+id: audit-usage-only-since
+feature: audit-export
+args: [audit, export, --since, '2026-12-06T12:00:00Z']
+files: {}
+expect: {exit: 2}

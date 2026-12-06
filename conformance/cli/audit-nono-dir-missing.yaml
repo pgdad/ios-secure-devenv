@@ -1,0 +1,5 @@
+id: audit-nono-dir-missing
+feature: audit-export
+args: [audit, export, --nono-dir, none]
+files: {}
+expect: {exit: 5}

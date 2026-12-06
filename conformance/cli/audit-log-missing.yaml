@@ -1,0 +1,5 @@
+id: audit-log-missing
+feature: audit-export
+args: [audit, export, --gateway-log, logs/none.jsonl]
+files: {}
+expect: {exit: 5}

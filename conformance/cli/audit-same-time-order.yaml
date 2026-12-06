@@ -1,0 +1,26 @@
+id: audit-same-time-order
+feature: audit-export
+note: 'At the same millisecond: gateway before nono, then the order of the flags, then lines and file names.'
+args: [audit, export, --nono-dir, nono, --gateway-log, logs/b.jsonl, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","n":3}
+
+      '}
+  logs/b.jsonl: {$raw: '{"time":"2026-12-06T12:00:00.0009Z","n":1}
+
+      {"time":"2026-12-06T12:00:00+00:00","n":2}
+
+      '}
+  nono/b.json: {$raw: '{"started":"2026-12-06T12:00:00Z","n":5}'}
+  nono/a.json: {$raw: '{"started":"2026-12-06T12:00:00.000Z","n":4}'}
+expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00.0009Z","n":1}}
+
+    {"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00+00:00","n":2}}
+
+    {"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","n":3}}
+
+    {"source":"nono","time":"2026-12-06T12:00:00.000Z","record":{"started":"2026-12-06T12:00:00.000Z","n":4}}
+
+    {"source":"nono","time":"2026-12-06T12:00:00.000Z","record":{"started":"2026-12-06T12:00:00Z","n":5}}
+
+    '}

@@ -1,0 +1,11 @@
+id: audit-first-time-member-counts
+feature: audit-export
+note: Only top-level members count, and the first one with the name.
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"x":{"time":"bad"},"time":"2026-12-06T12:00:00Z","time":"bad"}
+
+      '}
+expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"x":{"time":"bad"},"time":"2026-12-06T12:00:00Z","time":"bad"}}
+
+    '}

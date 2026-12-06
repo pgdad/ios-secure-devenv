@@ -18,6 +18,7 @@ devfence vm up|status|down   see vm.md
 devfence run             see run.md
 devfence doctor          see doctor.md
 devfence guard           see run.md
+devfence audit export    see audit.md
 devfence version
 ```
 
@@ -47,6 +48,7 @@ devfence version
 | 7 | A VM step could not be done (`vm.md`) |
 | 8 | A check of `devfence run` failed (`run.md`) |
 | 9 | `devfence doctor` found a problem (`doctor.md`) |
+| 10 | An audit record is malformed (`audit.md`) |
 
 ## Diagnostics
 

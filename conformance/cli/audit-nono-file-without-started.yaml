@@ -1,0 +1,7 @@
+id: audit-nono-file-without-started
+feature: audit-export
+note: A nono session is dated by started, not time.
+args: [audit, export, --nono-dir, nono]
+files:
+  nono/a.json: {$raw: '{"time":"2026-12-06T12:00:00Z"}'}
+expect: {exit: 10}

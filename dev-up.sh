@@ -3,7 +3,8 @@
 # all of it driven by the development policy through devfence.
 #   1. starts the VM with default-deny egress and the policy's shares (unless it is running)
 #   2. loads the pf anchor rendered for the VM's current subnet (asks for your Mac password)
-#   3. runs the gateway in the foreground; Ctrl-C stops the gateway only
+#   3. runs the gateway in the foreground and appends its log to
+#      ~/Library/Logs/DevFence/gateway.jsonl; Ctrl-C stops the gateway only
 # DEVFENCE_IMPL=go (default) or rust picks the binary.
 set -euo pipefail
 ROOT="${0:A:h}"
@@ -50,5 +51,9 @@ trap 'rm -f "$rules"' EXIT
 sudo zsh "$ROOT/gateway/pf-anchor.sh" up "$rules"
 rm -f "$rules"; trap - EXIT
 
-echo "== gateway on $host_ip:3128 for $vm_net (Ctrl-C to stop; the VM keeps running: $BIN vm down)"
-exec "$BIN" gw --listen "$host_ip:3128" --allow-from "$vm_net" --no-verify-signature "$POLICY"
+# the gateway's log lines are shown here and appended to a file for the audit export
+log="$HOME/Library/Logs/DevFence/gateway.jsonl"
+mkdir -p -m 700 "${log:h}"
+( umask 077; touch "$log" )
+echo "== gateway on $host_ip:3128 for $vm_net, log in $log (Ctrl-C to stop; the VM keeps running: $BIN vm down)"
+"$BIN" gw --listen "$host_ip:3128" --allow-from "$vm_net" --no-verify-signature "$POLICY" | tee -a "$log"

@@ -1,0 +1,5 @@
+id: audit-usage-no-action
+feature: audit-export
+args: [audit]
+files: {}
+expect: {exit: 2}

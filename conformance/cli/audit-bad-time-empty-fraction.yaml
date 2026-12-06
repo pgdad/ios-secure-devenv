@@ -1,0 +1,8 @@
+id: audit-bad-time-empty-fraction
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:00.Z","event":"connect","id":1}
+
+      '}
+expect: {exit: 10}

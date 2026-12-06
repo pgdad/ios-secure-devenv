@@ -1,0 +1,11 @@
+id: audit-keeps-spelling
+feature: audit-export
+note: Only white space between tokens is removed. Numbers, escapes and spaces inside strings stay as written.
+args: [audit, export, --gateway-log, logs/gw.jsonl]
+files:
+  logs/gw.jsonl: {$raw: "  { \"time\" : \"2026-12-06T12:00:00Z\" , \"n\" : [ 1.50 , -0 , 1E+5 , 0.0e-0 ] , \"s\"\
+      \ : \"a b\\u00e9\\n\\\"\\/ é\" , \"o\" : { } , \"a\" : [ ] , \"t\" : [ true , false , null ] }\t\r\n"}
+expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","n":[1.50,-0,1E+5,0.0e-0],"s":"a
+    b\u00e9\n\"\/ é","o":{},"a":[],"t":[true,false,null]}}
+
+    '}

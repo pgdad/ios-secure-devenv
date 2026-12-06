@@ -1,0 +1,6 @@
+id: audit-log-is-a-folder
+feature: audit-export
+args: [audit, export, --gateway-log, logs]
+files: {}
+dirs: [logs]
+expect: {exit: 5}
