@@ -1,0 +1,5 @@
+id: vm-usage-no-action
+feature: vm-control
+args: [vm]
+files: {}
+expect: {exit: 2}

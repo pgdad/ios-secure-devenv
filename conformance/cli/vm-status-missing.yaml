@@ -1,0 +1,7 @@
+id: vm-status-missing
+feature: vm-control
+args: [vm, status]
+files: {}
+tart:
+  list: []
+expect: {exit: 0, stdout: "{\n  \"name\": \"ios-dev\",\n  \"state\": \"missing\"\n}\n"}

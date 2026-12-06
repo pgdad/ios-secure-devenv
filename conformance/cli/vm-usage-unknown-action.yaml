@@ -1,0 +1,5 @@
+id: vm-usage-unknown-action
+feature: vm-control
+args: [vm, reset]
+files: {}
+expect: {exit: 2}

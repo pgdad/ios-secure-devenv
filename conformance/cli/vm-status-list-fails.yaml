@@ -1,0 +1,8 @@
+id: vm-status-list-fails
+feature: vm-control
+args: [vm, status]
+files: {}
+tart:
+  list: []
+  listExit: 2
+expect: {exit: 7}

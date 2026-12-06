@@ -1,0 +1,8 @@
+id: vm-status-stopped
+feature: vm-control
+args: [vm, status]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 0, stdout: "{\n  \"name\": \"ios-dev\",\n  \"state\": \"stopped\"\n}\n"}

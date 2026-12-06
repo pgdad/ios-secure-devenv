@@ -13,7 +13,8 @@ one Mac. The `devfence` tool that will replace them is written twice, in Go (`go
 `devfence policy render` and the egress gateway `devfence gw` (CONNECT tunnels, plain HTTP
 forwarding, TLS and mTLS to the identity proxy with PEM files, and Kerberos or keychain
 credentials through a helper program in `gateway/helpers`). Policies are signed with
-Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file; VM control, `run` and `doctor` are not written yet.
+Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
+`devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares; VM control, `run` and `doctor` are not written yet.
 `DEVFENCE_GW=go just up` (or `rust`) runs the new gateway in place of the tinyproxy stand-in.
 Host names for the final product are placeholders.
 

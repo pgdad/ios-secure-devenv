@@ -5,6 +5,9 @@ fn main() {
     if args.first().is_some_and(|a| a == "gw") {
         std::process::exit(devfence_core::gw::main(&args[1..]));
     }
+    if args.first().is_some_and(|a| a == "vm") {
+        std::process::exit(devfence_core::vm::main(&args[1..]));
+    }
     let outcome = devfence_core::cli::run(&args);
     let _ = std::io::stdout().write_all(outcome.stdout.as_bytes());
     let _ = std::io::stderr().write_all(outcome.stderr.as_bytes());

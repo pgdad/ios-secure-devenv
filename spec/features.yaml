@@ -21,3 +21,7 @@ features:
     spec: [policy.md, cli.md]
     rust: done
     go: done
+  - id: vm-control
+    spec: [vm.md, render.md, cli.md]
+    rust: done
+    go: done

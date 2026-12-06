@@ -145,6 +145,7 @@ const usage = `usage:
                          [--format text|json] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
   devfence gw ... (see spec/gw.md)
+  devfence vm up|status|down ... (see spec/vm.md)
   devfence version
 `
 
@@ -314,6 +315,9 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	}
 	if len(args) > 0 && args[0] == "gw" {
 		return gwMain(args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "vm" {
+		return vmMain(args[1:], stdout, stderr)
 	}
 	o, err := parseArgs(args)
 	if err != nil {

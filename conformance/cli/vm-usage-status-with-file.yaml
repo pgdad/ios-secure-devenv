@@ -1,0 +1,13 @@
+id: vm-usage-status-with-file
+feature: vm-control
+args: [vm, status, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      shares:
+      - {name: specs, mode: ro, hostPath: ~/dev/specs}
+      - {name: app, mode: rw, hostPath: ~/dev/app}
+expect: {exit: 2}

@@ -1,0 +1,20 @@
+id: vm-up-share-is-a-file
+feature: vm-control
+args: [vm, up, --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      shares:
+      - {name: specs, mode: ro, hostPath: ~/dev/specs}
+      - {name: app, mode: rw, hostPath: ~/dev/app}
+  home/dev/specs: {$raw: 'a file
+
+      '}
+dirs: [home/dev/app]
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 7}

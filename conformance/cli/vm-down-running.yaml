@@ -1,0 +1,11 @@
+id: vm-down-running
+feature: vm-control
+args: [vm, down]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: running, Running: true, Disk: 150}
+expect:
+  exit: 0
+  calls:
+  - [stop, ios-dev]

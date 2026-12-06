@@ -215,32 +215,47 @@ pub fn render_gateway(e: &Effective) -> String {
     ]))
 }
 
-pub fn render_vm(e: &Effective) -> String {
+/// The shares in the order of the vm target, as (name, host path, read-only).
+pub(crate) fn sorted_shares(e: &Effective) -> Vec<(String, String, bool)> {
     let mut shares = e.shares.clone();
     shares.sort_by(|a, b| a.name.cmp(&b.name));
+    shares
+        .into_iter()
+        .map(|sh| {
+            let read_only = sh.mode == "ro";
+            (sh.name, sh.host_path.unwrap_or_default(), read_only)
+        })
+        .collect()
+}
+
+/// The arguments of the vm target for shares in that order.
+pub(crate) fn tart_args(shares: &[(String, String, bool)]) -> Vec<String> {
     let mut args = vec![
-        s("--net-softnet-block=0.0.0.0/0"),
-        s("--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22"),
+        "--net-softnet-block=0.0.0.0/0".to_string(),
+        "--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22".to_string(),
     ];
-    let mut share_list = Vec::new();
-    for sh in &shares {
-        let host_path = sh.host_path.clone().unwrap_or_default();
-        let read_only = sh.mode == "ro";
-        share_list.push(object(vec![
-            ("hostPath", s(&host_path)),
-            ("name", s(&sh.name)),
-            ("readOnly", Value::Bool(read_only)),
-        ]));
-        args.push(s(&format!(
-            "--dir={}:{}{}",
-            sh.name,
-            host_path,
-            if read_only { ":ro" } else { "" }
-        )));
+    for (name, host_path, read_only) in shares {
+        let suffix = if *read_only { ":ro" } else { "" };
+        args.push(format!("--dir={name}:{host_path}{suffix}"));
     }
+    args
+}
+
+pub fn render_vm(e: &Effective) -> String {
+    let shares = sorted_shares(e);
+    let share_list = shares
+        .iter()
+        .map(|(name, host_path, read_only)| {
+            object(vec![
+                ("hostPath", s(host_path)),
+                ("name", s(name)),
+                ("readOnly", Value::Bool(*read_only)),
+            ])
+        })
+        .collect();
     canonical_json(&object(vec![
         ("shares", Value::Arr(share_list)),
-        ("tartArgs", Value::Arr(args)),
+        ("tartArgs", str_list(&tart_args(&shares))),
     ]))
 }
 

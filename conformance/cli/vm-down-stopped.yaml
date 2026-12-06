@@ -1,0 +1,9 @@
+id: vm-down-stopped
+feature: vm-control
+note: Nothing to do.
+args: [vm, down]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 0}

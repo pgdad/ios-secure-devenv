@@ -1,0 +1,20 @@
+id: vm-up-invalid-policy
+feature: vm-control
+note: The VM is not started with an invalid policy.
+args: [vm, up, --format, json, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: claude.ai}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P022, policy: p, pointer: /egress/viaProxy/1/host}

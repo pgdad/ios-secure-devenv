@@ -161,23 +161,36 @@ func renderGateway(e *effective) string {
 	})
 }
 
-func renderVM(e *effective) string {
+// sortedShares gives the shares in the order of the vm target.
+func sortedShares(e *effective) []share {
 	shares := append([]share(nil), e.Shares...)
 	sort.Slice(shares, func(i, j int) bool { return shares[i].Name < shares[j].Name })
-	shareList := []any{}
-	args := []any{
+	return shares
+}
+
+// tartArgs gives the arguments of the vm target for shares in that order.
+func tartArgs(shares []share) []string {
+	args := []string{
 		"--net-softnet-block=0.0.0.0/0",
 		"--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22",
 	}
 	for _, s := range shares {
-		shareList = append(shareList, map[string]any{"hostPath": s.HostPath, "name": s.Name, "readOnly": s.Mode == "ro"})
 		arg := "--dir=" + s.Name + ":" + s.HostPath
 		if s.Mode == "ro" {
 			arg += ":ro"
 		}
 		args = append(args, arg)
 	}
-	return canonicalJSON(map[string]any{"shares": shareList, "tartArgs": args})
+	return args
+}
+
+func renderVM(e *effective) string {
+	shares := sortedShares(e)
+	shareList := []any{}
+	for _, s := range shares {
+		shareList = append(shareList, map[string]any{"hostPath": s.HostPath, "name": s.Name, "readOnly": s.Mode == "ro"})
+	}
+	return canonicalJSON(map[string]any{"shares": shareList, "tartArgs": strList(tartArgs(shares))})
 }
 
 func renderPF(e *effective, vmNet, hostIP, iface string) string {

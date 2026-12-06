@@ -1,7 +1,7 @@
 # devfence command line contract
 
 Both implementations must behave identically for everything in this file. Specified so
-far: the policy commands here and the gateway in `gw.md`.
+far: the policy commands here, the gateway in `gw.md` and VM control in `vm.md`.
 
 ## Commands
 
@@ -14,6 +14,7 @@ devfence policy render   --target nono-agent|nono-test|claude|gw|vm|pf
                          [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
 devfence gw              see gw.md
+devfence vm up|status|down   see vm.md
 devfence version
 ```
 
@@ -40,6 +41,7 @@ devfence version
 | 4 | Signature missing or invalid (`DF-S` codes) |
 | 5 | A file could not be read |
 | 6 | The gateway could not start (`gw.md`) |
+| 7 | A VM step could not be done (`vm.md`) |
 
 ## Diagnostics
 

@@ -1,0 +1,19 @@
+id: vm-up-dry-run
+feature: vm-control
+args: [vm, up, --format, json, --no-verify-signature, --now, '2026-12-05', --dry-run, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+    filesystem:
+      shares:
+      - {name: specs, mode: ro, hostPath: ~/dev/specs}
+      - {name: app, mode: rw, hostPath: ~/dev/app}
+dirs: [home/dev/app, home/dev/specs]
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 0, stdout: "{\n  \"command\": [\n    \"tart\",\n    \"run\",\n    \"ios-dev\",\n    \"--net-softnet-block=0.0.0.0/0\"\
+    ,\n    \"--net-softnet-allow=out proto tcp @host port 3128,in proto tcp @host port 22\",\n    \"--dir=app:$TMP/home/dev/app\"\
+    ,\n    \"--dir=specs:$TMP/home/dev/specs:ro\"\n  ]\n}\n"}

@@ -1,0 +1,8 @@
+id: vm-status-running
+feature: vm-control
+note: The list is in the layout Tart 2.42 prints.
+args: [vm, status]
+files: {}
+tart: {list: "[\n  {\n    \"Name\" : \"ios-dev\",\n    \"Source\" : \"local\",\n    \"Accessed\" : \"2026-12-05T23:27:18Z\"\
+    ,\n    \"Running\" : true,\n    \"Disk\" : 150,\n    \"Size\" : 60,\n    \"State\" : \"running\"\n  }\n]\n"}
+expect: {exit: 0, stdout: "{\n  \"name\": \"ios-dev\",\n  \"state\": \"running\"\n}\n"}

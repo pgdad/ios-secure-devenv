@@ -23,7 +23,46 @@ ran = 0
 
 
 def run(args, cwd):
-    return subprocess.run([BIN, *args], cwd=cwd, capture_output=True, timeout=30)
+    # HOME is the case's own folder, and a case's fake tart comes first on PATH
+    env = dict(os.environ, HOME=os.path.join(cwd, "home"), PATH=os.path.join(cwd, "bin") + os.pathsep + os.environ["PATH"])
+    return subprocess.run([BIN, *args], cwd=cwd, capture_output=True, timeout=30, env=env)
+
+
+FAKE_TART = """#!/bin/sh
+# Fake tart: `list --format json` prints list.out; anything else is recorded in calls.
+d=$(dirname "$0")
+if [ "$1" = list ]; then
+  [ "$*" = "list --format json" ] || exit 9
+  cat "$d/list.out"
+  exit "$(cat "$d/list.exit")"
+fi
+for a in "$@"; do printf '%s\\n' "$a" >> "$d/calls"; done
+printf -- '--end--\\n' >> "$d/calls"
+exit "$(cat "$d/run.exit")"
+"""
+
+
+def fake_tart(tmp, spec):
+    folder = pathlib.Path(tmp, "bin")
+    folder.mkdir()
+    listing = spec.get("list", [])
+    (folder / "list.out").write_text(listing if isinstance(listing, str) else json.dumps(listing, indent=2) + "\n")
+    (folder / "list.exit").write_text(str(spec.get("listExit", 0)))
+    (folder / "run.exit").write_text(str(spec.get("exit", 0)))
+    (folder / "tart").write_text(FAKE_TART)
+    (folder / "tart").chmod(0o755)
+
+
+def tart_calls(tmp):
+    path = pathlib.Path(tmp, "bin", "calls")
+    calls, current = [], []
+    for line in path.read_text().splitlines() if path.exists() else []:
+        if line == "--end--":
+            calls.append(current)
+            current = []
+        else:
+            current.append(line)
+    return calls
 
 
 def diagnostics(stderr):
@@ -49,7 +88,7 @@ def check(where, result, expect, stdout=None):
                 problems.append(f"diagnostics {got}, expected {expect['diagnostics']}")
         except ValueError as error:
             problems.append(f"stderr is not diagnostic JSON lines: {error}: {result.stderr.decode()[:300]}")
-    elif expect["exit"] != 0 and not result.stderr:
+    elif expect["exit"] != 0 and not result.stderr and "calls" not in expect:   # tart's own exit code has no message
         problems.append("an error exit needs a message on stderr")
     if stdout is not None and result.stdout != stdout:
         problems.append("stdout differs from the expected file")
@@ -73,11 +112,20 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
                 target.write_text(examples[content["$example"]])
             else:
                 target.write_text(json.dumps(content, indent=2) + "\n")   # JSON is YAML
+        tmp = os.path.realpath(tmp)
+        for name in case.get("dirs", []):
+            pathlib.Path(tmp, name).mkdir(parents=True, exist_ok=True)
+        if "tart" in case:
+            fake_tart(tmp, case["tart"])
         args = case["args"]
         if args[:1] == ["policy"] and "--format" not in args:
             args = args[:2] + ["--format", "json"] + args[2:]
         stdout = case["expect"].get("stdout")
-        check(f"cli/{case['id']}", run(args, tmp), case["expect"], stdout.encode() if stdout is not None else None)
+        check(f"cli/{case['id']}", run(args, tmp), case["expect"], stdout.replace("$TMP", tmp).encode() if stdout is not None else None)
+        if "tart" in case:
+            wanted = [[a.replace("$TMP", tmp) for a in call] for call in case["expect"].get("calls", [])]
+            if tart_calls(tmp) != wanted:
+                failures.append(f"cli/{case['id']}: tart was run as {tart_calls(tmp)}, expected {wanted}")
 
 for folder in sorted(p for p in (ROOT / "conformance/render").iterdir() if p.is_dir()):
     case = yaml.safe_load((folder / "case.yaml").read_text())

@@ -1,0 +1,5 @@
+id: vm-usage-status-with-up-flag
+feature: vm-control
+args: [vm, status, --headless]
+files: {}
+expect: {exit: 2}

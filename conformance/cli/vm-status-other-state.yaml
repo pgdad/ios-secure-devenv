@@ -1,0 +1,9 @@
+id: vm-status-other-state
+feature: vm-control
+args: [vm, status, --name, bank-vm]
+files: {}
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+  - {Name: bank-vm, Source: local, State: suspended, Running: false, Disk: 150}
+expect: {exit: 0, stdout: "{\n  \"name\": \"bank-vm\",\n  \"state\": \"suspended\"\n}\n"}

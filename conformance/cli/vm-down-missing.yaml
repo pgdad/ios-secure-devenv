@@ -1,0 +1,7 @@
+id: vm-down-missing
+feature: vm-control
+args: [vm, down]
+files: {}
+tart:
+  list: []
+expect: {exit: 7}
