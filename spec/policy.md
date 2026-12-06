@@ -179,9 +179,46 @@ shape, or a key id that appears twice, makes the whole file invalid.
 signature is checked once the baseline has passed the schema. A signature error does not
 stop the other checks.
 
-A signature says who approved these bytes. It does not say they are the newest: replacing
-a policy with an older signed one is not detected. `tools/sign-policy.sh` signs with
-`openssl`; any Ed25519 signer that produces this file works.
+A signature says who approved these bytes. It does not say they are the newest; that is
+what the serial is for (Rollback, below). `tools/sign-policy.sh` signs with `openssl`; any
+Ed25519 signer that produces this file works.
+
+## Rollback
+
+An old policy keeps its valid signature for ever, so someone who controls how policies
+reach a Mac, but not the signing key, could put back an older, wider one. Two things stop
+that: a serial in the policy, and a record on the Mac of the newest serial accepted.
+
+**Serial.** `metadata.serial` is an integer from 1 to 999999999999 that the signer raises
+with every new version of that policy. A policy without one has serial 0.
+
+**Serial record.** A text file with one line per policy, `<name> <serial>`, separated by
+one space: the name as `metadata.name`, the serial as `[1-9][0-9]{0,11}`. Empty lines and
+lines that start with `#` are skipped. Lines end with a line feed. A line of any other
+shape, or a name that appears twice, makes the whole file invalid. The file belongs to
+root, so that only an install can raise it.
+
+**The check.** Every command that reads a policy takes `--min-serials <file>`. With it,
+for the policy named on the command line and, for an overlay, its baseline: when the
+record holds a serial for the policy's name and the policy's serial is lower, that is
+`DF-S005`, reported with that policy's name. A name the record does not hold is not
+checked. When the file cannot be read or is invalid, that is `DF-S006` and no serial is
+checked; a file that does not exist is unreadable. The top policy is checked with its
+signature in step 2 of the evaluation order and the baseline in step 3; like a signature
+error, a serial error does not stop the other checks.
+
+**Accepting.** `devfence policy accept --min-serials <file> ... <file>` does what
+`policy validate` does, except that a record file that does not exist counts as an empty
+record. When the exit code would be 0, it then raises the record: the serial of the
+policy and of its baseline replace the recorded ones where they are higher (a serial of 0
+is not recorded), every other entry is kept, and the file is written anew with one line
+per entry, sorted by name, replacing the old file in one step. If it cannot be written,
+the exit code is 5. With any error nothing is written. Install scripts run it as root;
+nothing else writes the record.
+
+A rollback is only noticed on a Mac that has accepted the newer policy, and only by the
+commands that are given `--min-serials`. Removing the record removes the protection, so
+the commands treat a missing record as an error.
 
 ## No credentials
 

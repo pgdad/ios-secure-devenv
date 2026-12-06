@@ -1,0 +1,9 @@
+id: accept-usage-no-record-flag
+feature: policy-rollback
+args: [policy, accept, --no-verify-signature, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 8}
+expect: {exit: 2}

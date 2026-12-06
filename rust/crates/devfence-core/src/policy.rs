@@ -41,6 +41,7 @@ pub struct Direct {
 pub struct Doc {
     pub name: String,
     pub env: String,
+    pub serial: i64,
     pub extends: Vec<String>,
     pub has_constraints: bool,
     pub allow_direct_overlays: bool,
@@ -76,6 +77,7 @@ impl Doc {
         if let Some(meta) = root.obj("metadata") {
             d.name = text(meta, "name");
             d.env = text(meta, "environment");
+            d.serial = meta.int("serial").unwrap_or(0);
             if let Some(ext) = meta.list("extends") {
                 d.extends = ext
                     .iter()
@@ -328,6 +330,10 @@ pub fn bedrock_hosts(hosts: &[String]) -> Vec<&String> {
 #[derive(Default)]
 pub struct Checker {
     pub diags: Vec<Diag>,
+    /// The serial record, when --min-serials was given and the file is valid.
+    pub serials: Option<std::collections::BTreeMap<String, i64>>,
+    /// Name and serial of the policies that were read, for policy accept.
+    pub read: Vec<(String, i64)>,
 }
 
 fn idx(prefix: &str, i: usize, suffix: &str) -> String {

@@ -81,7 +81,8 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 	var listen, allowFrom, headTimeout string
 	single := map[string]*string{
 		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format, "--trusted-keys": &o.trustedKeys,
-		"--listen": &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
+		"--min-serials": &o.minSerials,
+		"--listen":      &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
 		"--upstream-auth-helper": &g.helper, "--upstream-ca": &g.upstreamCA, "--upstream-cert": &g.upstreamCert, "--upstream-key": &g.upstreamKey,
 	}
 	var positional []string

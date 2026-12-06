@@ -57,6 +57,7 @@ func parseVMArgs(args []string) (*vmOptions, error) {
 	withPolicy := v.action == "up" || v.action == "reset"
 	if withPolicy {
 		values["--policy-dir"], values["--now"], values["--format"], values["--trusted-keys"] = &o.policyDir, &o.now, &o.format, &o.trustedKeys
+		values["--min-serials"] = &o.minSerials
 	}
 	if v.action == "reset" {
 		values["--image"] = &v.image
@@ -106,7 +107,7 @@ func parseVMArgs(args []string) (*vmOptions, error) {
 		if !o.given["--image"] {
 			return nil, errors.New("vm reset needs --image or a policy file")
 		}
-		if o.noVerify || o.given["--policy-dir"] || o.given["--now"] || o.given["--format"] || o.given["--trusted-keys"] {
+		if o.noVerify || o.given["--policy-dir"] || o.given["--now"] || o.given["--format"] || o.given["--trusted-keys"] || o.given["--min-serials"] {
 			return nil, errors.New("policy flags need a policy file")
 		}
 		if !vmNamePattern.MatchString(v.image) && !pinnedImage(v.image) {

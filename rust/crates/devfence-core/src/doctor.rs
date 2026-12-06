@@ -78,7 +78,7 @@ fn parse_args(args: &[String]) -> Result<DoctorOptions, String> {
             "--sandboxed" => d.sandboxed = true,
             "--gateway" | "--profile-dir" | "--managed-settings" | "--direct-probe"
             | "--dns-probe" | "--timeout" | "--policy-dir" | "--now" | "--format"
-            | "--trusted-keys" => {
+            | "--min-serials" | "--trusted-keys" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -97,6 +97,7 @@ fn parse_args(args: &[String]) -> Result<DoctorOptions, String> {
                     "--policy-dir" => d.policy.policy_dir = value,
                     "--now" => d.policy.now = value,
                     "--format" => d.policy.format = value,
+                    "--min-serials" => d.policy.min_serials = value,
                     _ => d.policy.trusted_keys = value,
                 }
             }

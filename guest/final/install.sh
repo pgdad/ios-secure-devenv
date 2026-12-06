@@ -41,7 +41,8 @@ sudo rm -f /Library/DevFence/policy/*(N)
 for f in "$HERE"/policy/*.yaml "$HERE"/policy/*.yaml.sig; do
   sudo install -o root -g wheel -m 644 "$f" "/Library/DevFence/policy/${f:t}"
 done
-/usr/local/bin/devfence policy validate --trusted-keys "$keys" "$policy"
+# also refuses a policy older than one this guest has accepted (spec/policy.md, Rollback)
+sudo /usr/local/bin/devfence policy accept --min-serials /Library/DevFence/min-serials --trusted-keys "$keys" "$policy"
 
 echo "== 2/4 rendered from the policy: nono profiles, managed settings, gateway names"
 render() {

@@ -17,6 +17,7 @@ devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
             [--upstream-auth-helper <path>]
             [--upstream-ca <pem>] [--upstream-cert <pem> --upstream-key <pem>]
             [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+            [--min-serials <file>]
             (--trusted-keys <file> | --no-verify-signature) <file>
 ```
 

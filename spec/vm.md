@@ -12,12 +12,14 @@ for now).
 ```text
 devfence vm up     [--name <vm>] [--tart <program>] [--headless] [--dry-run]
                    [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                   [--min-serials <file>]
                    (--trusted-keys <file> | --no-verify-signature) <file>
 devfence vm status [--name <vm>] [--tart <program>]
 devfence vm down   [--name <vm>] [--tart <program>]
 devfence vm reset  [--name <vm>] [--tart <program>] [--yes] [--dry-run]
                    (--image <image> |
                     [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                    [--min-serials <file>]
                     (--trusted-keys <file> | --no-verify-signature) <file>)
 ```
 

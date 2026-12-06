@@ -4,6 +4,7 @@ kind: Policy
 metadata:
   name: company-baseline
   environment: production
+  serial: 1          # raised with every new version; an older one is refused
 constraints:
   allowDirectEgressOverlays: false
   forbidSubscription: true

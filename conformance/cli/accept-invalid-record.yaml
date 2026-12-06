@@ -1,0 +1,18 @@
+id: accept-invalid-record
+feature: policy-rollback
+args: [policy, accept, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 8}
+  state/serials: {$raw: 'garbage
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S006, policy: '', pointer: ''}
+  written: {state/serials: 'garbage
+
+      '}

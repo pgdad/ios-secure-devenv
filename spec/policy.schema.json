@@ -16,6 +16,10 @@
       "properties": {
         "name": { "$ref": "#/$defs/name" },
         "environment": { "enum": ["production", "development"] },
+        "serial": {
+          "description": "Raised with every new version of this policy. A policy with a lower serial than the newest accepted one is refused (rollback protection).",
+          "type": "integer", "minimum": 1, "maximum": 999999999999
+        },
         "extends": {
           "description": "Name of the baseline this policy narrows. At most one; a baseline has none.",
           "type": "array",

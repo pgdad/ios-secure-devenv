@@ -1,0 +1,21 @@
+id: rollback-and-policy-error
+feature: policy-rollback
+note: A serial error does not stop the other checks; the exit code is 3.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 6}
+    egress:
+      viaProxy:
+      - {host: claude.ai}
+      - {host: claude.ai}
+  state/serials: {$raw: 'p 7
+
+      '}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: p, pointer: ''}
+  - {severity: error, code: DF-P022, policy: p, pointer: /egress/viaProxy/1/host}

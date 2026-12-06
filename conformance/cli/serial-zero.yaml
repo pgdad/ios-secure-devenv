@@ -1,0 +1,13 @@
+id: serial-zero
+feature: policy-validate-schema
+note: A policy without a serial has serial 0; writing 0 is not allowed.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 0}
+expect:
+  exit: 3
+  diagnostics:
+  - {severity: error, code: DF-P001, policy: p, pointer: /metadata/serial}

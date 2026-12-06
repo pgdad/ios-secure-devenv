@@ -28,6 +28,7 @@ type direct struct {
 // doc is one policy file after it has passed the schema.
 type doc struct {
 	Name, Env string
+	Serial    int64
 	Extends   []string
 
 	HasConstraints, AllowDirectOverlays, ForbidSub bool
@@ -78,6 +79,7 @@ func newDoc(v any) *doc {
 	meta, _ := obj(root, "metadata")
 	d.Name, _ = str(meta, "name")
 	d.Env, _ = str(meta, "environment")
+	d.Serial, _ = meta["serial"].(int64)
 	if ext, ok := list(meta, "extends"); ok {
 		for _, e := range ext {
 			d.Extends = append(d.Extends, e.(string))
@@ -273,6 +275,10 @@ func bedrockHosts(hosts []string) []string {
 
 type checker struct {
 	diags []diag
+	// the serial record, when --min-serials was given and the file is valid
+	serials map[string]int64
+	// the policies that were read, for policy accept
+	read []*doc
 }
 
 func (c *checker) add(severity, code, policy, pointer, message string) {

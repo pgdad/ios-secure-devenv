@@ -94,6 +94,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             | "--upstream-ca"
             | "--upstream-cert"
             | "--upstream-key"
+            | "--min-serials"
             | "--trusted-keys" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{a} needs a value"));
@@ -124,6 +125,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
                     match a {
                         "--policy-dir" => o.policy_dir = value,
                         "--trusted-keys" => o.trusted_keys = value,
+                        "--min-serials" => o.min_serials = value,
                         "--now" => o.now = value,
                         "--format" => o.format = value,
                         "--listen" => listen = value,

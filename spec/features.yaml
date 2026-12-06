@@ -41,3 +41,7 @@ features:
     spec: [audit.md, gw.md]
     rust: done
     go: done
+  - id: policy-rollback
+    spec: [policy.md, cli.md]
+    rust: done
+    go: done

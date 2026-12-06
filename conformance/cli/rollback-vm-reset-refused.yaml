@@ -1,0 +1,18 @@
+id: rollback-vm-reset-refused
+feature: vm-control
+args: [vm, reset, --format, json, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 6}
+    vm: {image: 'registry.example-company.com/macos/xcode@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'}
+  state/serials: {$raw: 'p 7
+
+      '}
+tart:
+  list: []
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: p, pointer: ''}

@@ -11,6 +11,7 @@ devfence doctor [--gateway <host>:<port>] [--profile-dir <dir>] [--managed-setti
                 [--direct-probe <ipv4>:<port>] [--dns-probe <ipv4>:<port>]
                 [--timeout <seconds>] [--sandboxed]
                 [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                [--min-serials <file>]
                 (--trusted-keys <file> | --no-verify-signature) <file>
 ```
 

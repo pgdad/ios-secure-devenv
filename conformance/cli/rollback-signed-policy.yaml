@@ -1,0 +1,32 @@
+id: rollback-signed-policy
+feature: policy-rollback
+note: A valid signature does not make an old policy acceptable.
+args: [policy, validate, --trusted-keys, keys/trusted, --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production, serial: 6}
+
+      '}
+  policies/p.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: GQiFk1QsSquWZ2VqZry89MoqVfY/kISBMFcUc93S/ObsUx/7DJA/fNju90FPm1+jec/mFrUxsSR4tTr6rT10AQ==
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+  state/serials: {$raw: 'p 7
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: p, pointer: ''}

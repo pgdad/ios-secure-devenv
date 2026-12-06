@@ -1,0 +1,27 @@
+id: accept-overlay-and-baseline
+feature: policy-rollback
+args: [policy, accept, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development, serial: 4}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+      serial: 5
+  state/serials: {$raw: 'base 2
+
+      '}
+expect:
+  exit: 0
+  diagnostics: []
+  written: {state/serials: 'base 4
+
+      p 5
+
+      '}

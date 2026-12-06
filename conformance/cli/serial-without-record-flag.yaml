@@ -1,0 +1,12 @@
+id: serial-without-record-flag
+feature: policy-rollback
+note: Without --min-serials no serial is checked.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 1}
+expect:
+  exit: 0
+  diagnostics: []

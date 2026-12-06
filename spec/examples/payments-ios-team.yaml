@@ -4,6 +4,7 @@ kind: Policy
 metadata:
   name: payments-ios-team
   environment: production
+  serial: 1
   extends: [company-baseline]
 egress:
   viaProxy:

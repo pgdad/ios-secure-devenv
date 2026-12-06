@@ -94,7 +94,10 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
     let mut i = 0;
     while i < rest.len() {
         let a = rest[i].as_str();
-        let policy_flag = matches!(a, "--policy-dir" | "--now" | "--format" | "--trusted-keys");
+        let policy_flag = matches!(
+            a,
+            "--policy-dir" | "--now" | "--format" | "--trusted-keys" | "--min-serials"
+        );
         match a {
             "--no-verify-signature" if up || reset => v.policy.no_verify = true,
             "--headless" if up => v.headless = true,
@@ -120,6 +123,7 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
                     "--policy-dir" => v.policy.policy_dir = value,
                     "--now" => v.policy.now = value,
                     "--format" => v.policy.format = value,
+                    "--min-serials" => v.policy.min_serials = value,
                     _ => v.policy.trusted_keys = value,
                 }
             }
@@ -145,9 +149,15 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
         if !image_given {
             return Err("vm reset needs --image or a policy file".into());
         }
-        let policy_flag_given = ["--policy-dir", "--now", "--format", "--trusted-keys"]
-            .iter()
-            .any(|flag| v.policy.given.contains(*flag));
+        let policy_flag_given = [
+            "--policy-dir",
+            "--now",
+            "--format",
+            "--trusted-keys",
+            "--min-serials",
+        ]
+        .iter()
+        .any(|flag| v.policy.given.contains(*flag));
         if v.policy.no_verify || policy_flag_given {
             return Err("policy flags need a policy file".into());
         }

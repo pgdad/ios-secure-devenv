@@ -1,0 +1,8 @@
+id: rollback-vm-reset-usage-record-without-policy
+feature: vm-control
+args: [vm, reset, --image, golden, --min-serials, state/serials]
+files: {}
+tart:
+  list:
+  - {Name: golden, Source: local, State: stopped, Running: false, Disk: 150}
+expect: {exit: 2}

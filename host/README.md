@@ -32,7 +32,12 @@ the policy, the keys or the scripts.
   has loaded the anchor for the VM's network, and runs the gateway in the foreground as
   the developer, so the Kerberos ticket or keychain item is theirs. The gateway's
   identity proxy arguments follow from the policy's `identityProxy.auth.type`.
-- **The install fails** if the installed policy does not verify against the installed keys.
+- **The install fails** if the installed policy does not verify against the installed keys,
+  or if its serial is lower than one this Mac has accepted before. The record of accepted
+  serials, `/Library/DevFence/state/min-serials`, is written only by the install
+  (`devfence policy accept`) and is not part of the package, so an old package cannot lower
+  it. `devfence-up` and the pf daemon check every policy against it; with a policy that
+  fails, the daemon loads a rule that blocks the VM bridge and the gateway does not start.
 
 ## Build
 

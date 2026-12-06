@@ -1,0 +1,16 @@
+id: rollback-gw-refused
+feature: policy-rollback
+note: The gateway does not start with a rolled-back policy.
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 6}
+  state/serials: {$raw: 'p 7
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: p, pointer: ''}

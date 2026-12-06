@@ -60,6 +60,8 @@ def policy(rng, name, extends):
         doc["audit"] = {"otlpEndpoint": "https://otel.example-company.com"}
     if maybe(rng, baseline_part * 0.4):
         doc["vm"] = {"image": rng.choice(VM_IMAGES)}
+    if maybe(rng, 0.3):
+        doc["metadata"]["serial"] = rng.choice([1, 7, 20261206, 999999999999, 0, -3, 1000000000000, "7"])
     if maybe(rng, 0.8):
         egress = {}
         if maybe(rng, 0.85):

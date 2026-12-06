@@ -1,0 +1,24 @@
+id: rollback-vm-up-refused
+feature: vm-control
+note: The VM is not started with a rolled-back policy.
+args: [vm, up, --format, json, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 6}
+    filesystem:
+      shares:
+      - {name: specs, mode: ro, hostPath: ~/dev/specs}
+      - {name: app, mode: rw, hostPath: ~/dev/app}
+  state/serials: {$raw: 'p 7
+
+      '}
+dirs: [home/dev/app, home/dev/specs]
+tart:
+  list:
+  - {Name: ios-dev, Source: local, State: stopped, Running: false, Disk: 150}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: p, pointer: ''}

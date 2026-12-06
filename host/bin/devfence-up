@@ -23,7 +23,8 @@ conf() { /usr/bin/awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }
 policy=$(conf policy); vm=$(conf vm); bridge=$(conf bridge)
 [[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && -n "$vm" && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "devfence-up: $ROOT/host.conf is incomplete" >&2; exit 1; }
 file="$ROOT/policy/$policy.yaml"
-keys=(--trusted-keys "$ROOT/trusted-keys")
+# every policy check also refuses a policy older than the newest this Mac has accepted
+keys=(--trusted-keys "$ROOT/trusted-keys" --min-serials "$ROOT/state/min-serials")
 command -v tart >/dev/null || { echo "devfence-up: tart is not installed" >&2; exit 1; }
 
 "$BIN" policy validate "${keys[@]}" "$file"

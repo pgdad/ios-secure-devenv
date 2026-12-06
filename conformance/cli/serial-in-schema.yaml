@@ -1,0 +1,11 @@
+id: serial-in-schema
+feature: policy-validate-schema
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 7}
+expect:
+  exit: 0
+  diagnostics: []

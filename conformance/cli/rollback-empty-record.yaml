@@ -1,0 +1,12 @@
+id: rollback-empty-record
+feature: policy-rollback
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+  state/serials: {$raw: ''}
+expect:
+  exit: 0
+  diagnostics: []

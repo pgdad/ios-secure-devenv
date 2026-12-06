@@ -1,0 +1,15 @@
+id: rollback-record-zero
+feature: policy-rollback
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 7}
+  state/serials: {$raw: 'p 0
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S006, policy: '', pointer: ''}

@@ -284,6 +284,13 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
         if gateway:
             gateway.close()
         check(f"cli/{case['id']}", result, case["expect"], stdout.replace("$TMP", tmp).encode() if stdout is not None else None)
+        for name, wanted in case["expect"].get("written", {}).items():   # None: the file must not exist
+            target = pathlib.Path(tmp, name)
+            got = target.read_text() if target.exists() else None
+            if got != wanted:
+                failures.append(f"cli/{case['id']}: {name} holds {got!r}, expected {wanted!r}")
+            if target.parent.is_dir() and [p.name for p in target.parent.iterdir() if p.name.startswith(".min-serials-")]:
+                failures.append(f"cli/{case['id']}: a temporary file was left next to {name}")
         if "seen" in case["expect"]:
             seen_file = pathlib.Path(tmp, "bin", "seen")
             seen = dict(line.split("=", 1) for line in seen_file.read_text().splitlines()) if seen_file.exists() else {}

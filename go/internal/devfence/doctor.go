@@ -63,6 +63,7 @@ func parseDoctorArgs(args []string) (*doctorOptions, error) {
 		"--gateway": &d.gateway, "--profile-dir": &d.profileDir, "--managed-settings": &d.settings,
 		"--direct-probe": &d.directProbe, "--dns-probe": &d.dnsProbe, "--timeout": &timeout,
 		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format, "--trusted-keys": &o.trustedKeys,
+		"--min-serials": &o.minSerials,
 	}
 	var positional []string
 	for i := 0; i < len(args); i++ {

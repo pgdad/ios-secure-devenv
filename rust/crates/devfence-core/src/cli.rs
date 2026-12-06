@@ -3,7 +3,9 @@
 use crate::policy::{valid_date, Checker, Doc, Effective};
 use crate::render;
 use crate::schema::schema_failures;
-use crate::signature::{check_signature, load_trusted_keys};
+use crate::signature::{
+    check_serial, check_signature, load_serials, load_trusted_keys, write_serials,
+};
 use crate::value::{parse_yaml, quote_json, Value};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -20,9 +22,12 @@ pub(crate) const EXIT_IO: i32 = 5;
 const SCHEMA: &str = include_str!("../../../../spec/policy.schema.json");
 
 const USAGE: &str = "usage:
-  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
+  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] [--min-serials <file>]
+                           (--trusted-keys <file> | --no-verify-signature) <file>
+  devfence policy accept   --min-serials <file> [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                           (--trusted-keys <file> | --no-verify-signature) <file>
   devfence policy render --target nono-agent|nono-test|claude|gw|vm|pf [--policy-dir <dir>] [--now <YYYY-MM-DD>]
-                         [--format text|json] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
+                         [--format text|json] [--min-serials <file>] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
   devfence gw ... (see spec/gw.md)
   devfence vm up|status|down ... (see spec/vm.md)
@@ -53,6 +58,7 @@ pub(crate) struct Options {
     pub(crate) iface: String,
     pub(crate) no_verify: bool,
     pub(crate) trusted_keys: String,
+    pub(crate) min_serials: String,
     pub(crate) given: BTreeSet<String>,
 }
 
@@ -116,7 +122,10 @@ pub(crate) fn date_of(secs: i64) -> String {
 }
 
 fn parse_args(args: &[String]) -> Result<Options, String> {
-    if args.len() < 2 || args[0] != "policy" || (args[1] != "validate" && args[1] != "render") {
+    if args.len() < 2
+        || args[0] != "policy"
+        || !matches!(args[1].as_str(), "validate" | "render" | "accept")
+    {
         return Err("unknown command".into());
     }
     let mut o = Options {
@@ -141,7 +150,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
         match a {
             "--no-verify-signature" => o.no_verify = true,
             "--policy-dir" | "--now" | "--format" | "--target" | "--guest-home" | "--vm-net"
-            | "--host-ip" | "--interface" | "--trusted-keys" => {
+            | "--host-ip" | "--interface" | "--trusted-keys" | "--min-serials" => {
                 if i + 1 >= rest.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -157,6 +166,7 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
                 match a {
                     "--policy-dir" => o.policy_dir = value,
                     "--trusted-keys" => o.trusted_keys = value,
+                    "--min-serials" => o.min_serials = value,
                     "--now" => o.now = value,
                     "--format" => o.format = value,
                     "--target" => o.target = value,
@@ -183,6 +193,9 @@ fn parse_args(args: &[String]) -> Result<Options, String> {
     }
     if o.given.contains("--trusted-keys") == o.no_verify {
         return Err("exactly one of --trusted-keys and --no-verify-signature is needed".into());
+    }
+    if o.command == "accept" && !o.given.contains("--min-serials") {
+        return Err("policy accept needs --min-serials".into());
     }
     if !valid_home(&o.guest_home) {
         return Err("--guest-home must be an absolute path".into());
@@ -294,6 +307,14 @@ pub(crate) fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>
             ),
         }
     }
+    if o.given.contains("--min-serials") {
+        c.serials = load_serials(&o.min_serials, o.command == "accept");
+        if c.serials.is_none() {
+            let message = "the serial record cannot be read or is invalid";
+            c.add("error", "DF-S006", "", "", message);
+        }
+    }
+    check_serial(c, &top.name, top.serial);
     let mut baseline: Option<Doc> = None;
     if let Some(name) = top.extends.first() {
         let Ok(base_data) = std::fs::read(Path::new(&o.policy_dir).join(format!("{name}.yaml")))
@@ -314,6 +335,7 @@ pub(crate) fn evaluate(c: &mut Checker, o: &Options) -> Result<Option<Effective>
         if let Some(keys) = &keys {
             check_signature(c, &base.name, &base_path, &base_data, keys);
         }
+        check_serial(c, &base.name, base.serial);
         let mut stop = false;
         if &base.name != name {
             c.add(
@@ -457,6 +479,15 @@ pub fn run(args: &[String]) -> Outcome {
         }
     };
     out.code = report(&mut c, &o.format, &mut out.stderr);
+    if out.code == EXIT_OK && eff.is_some() && o.command == "accept" {
+        if let Err(error) = write_serials(&c, &o.min_serials) {
+            out.stderr.push_str(&format!(
+                "devfence: cannot write {}: {error}\n",
+                o.min_serials
+            ));
+            out.code = EXIT_IO;
+        }
+    }
     if out.code != EXIT_OK || o.command != "render" {
         return out;
     }

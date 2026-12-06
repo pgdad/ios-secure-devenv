@@ -8,7 +8,10 @@ import (
 	"errors"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"regexp"
+	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -41,6 +44,75 @@ func loadTrustedKeys(path string) (map[string][]byte, bool) {
 		keys[m[1]] = key
 	}
 	return keys, true
+}
+
+var serialPattern = regexp.MustCompile(`\A([a-z][a-z0-9-]{0,62}) ([1-9][0-9]{0,11})\z`)
+
+// loadSerials reads a serial record. A missing file is an empty record when missingOK.
+func loadSerials(path string, missingOK bool) (map[string]int64, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return map[string]int64{}, missingOK && errors.Is(err, fs.ErrNotExist)
+	}
+	serials := map[string]int64{}
+	for _, line := range strings.Split(string(data), "\n") {
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		m := serialPattern.FindStringSubmatch(line)
+		if m == nil {
+			return nil, false
+		}
+		if _, dup := serials[m[1]]; dup {
+			return nil, false
+		}
+		serials[m[1]], _ = strconv.ParseInt(m[2], 10, 64)
+	}
+	return serials, true
+}
+
+// checkSerial adds DF-S005 when the policy is older than the record allows.
+func (c *checker) checkSerial(d *doc) {
+	c.read = append(c.read, d)
+	if c.serials != nil && d.Serial < c.serials[d.Name] {
+		c.add("error", "DF-S005", d.Name, "", "serial "+strconv.FormatInt(d.Serial, 10)+" is lower than the newest accepted serial "+strconv.FormatInt(c.serials[d.Name], 10))
+	}
+}
+
+// writeSerials replaces the serial record with one raised to the policies that were read.
+func (c *checker) writeSerials(path string) error {
+	for _, d := range c.read {
+		if d.Serial > c.serials[d.Name] {
+			c.serials[d.Name] = d.Serial
+		}
+	}
+	names := make([]string, 0, len(c.serials))
+	for name := range c.serials {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var b strings.Builder
+	for _, name := range names {
+		b.WriteString(name + " " + strconv.FormatInt(c.serials[name], 10) + "\n")
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(path), ".min-serials-*")
+	if err != nil {
+		return err
+	}
+	_, err = tmp.WriteString(b.String())
+	if err == nil {
+		err = tmp.Chmod(0o644)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), path)
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
+	}
+	return err
 }
 
 // checkSignature verifies path+".sig" over the policy bytes and adds DF-S001 or DF-S002.

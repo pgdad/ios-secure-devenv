@@ -49,9 +49,17 @@ if (( ! print_only )) && [[ -e $STATE && "$(<$STATE)" == "$key" ]] && [[ -n "$(/
   exit 0
 fi
 
-# the signature is verified at every render
-rules=$("$BIN" policy render --target pf --vm-net "$vm_net" --host-ip "$host_ip" --interface "$bridge" --trusted-keys "$ROOT/trusted-keys" "$file") \
-  || { echo "pf-sync: cannot render the pf rules from $file" >&2; exit 1; }
+# the signature and the serial are verified at every render
+if ! rules=$("$BIN" policy render --target pf --vm-net "$vm_net" --host-ip "$host_ip" --interface "$bridge" \
+    --trusted-keys "$ROOT/trusted-keys" --min-serials "$ROOT/state/min-serials" "$file"); then
+  echo "pf-sync: cannot render the pf rules from $file" >&2
+  # a policy that does not verify, or is older than the accepted one: the VM gets nothing
+  if (( ! print_only )); then
+    print -r -- "block drop quick on $bridge all" | /sbin/pfctl -a $ANCHOR -f - 2>/dev/null
+    rm -f $STATE
+  fi
+  exit 1
+fi
 if (( print_only )); then
   print -r -- "$rules"
   exit 0

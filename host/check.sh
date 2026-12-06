@@ -72,12 +72,25 @@ usr/local/bin/devfence-up"
   # --- the scripts, run from the package's own files
   staged="$payload/Library/DevFence"
   export DEVFENCE_BIN="$payload/usr/local/bin/devfence"
+  # what postinstall does: accept the packed policy into the serial record
+  [[ -e "$staged/state" ]] && bad "the package holds the serial record; an old package could then lower it"
+  grep -q 'policy accept --min-serials "$ROOT/state/min-serials"' "$work/expanded/Scripts/postinstall" || bad "postinstall does not accept the policy into the serial record"
+  zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules without a serial record"
+  mkdir "$staged/state"
+  "$DEVFENCE_BIN" policy accept --min-serials "$staged/state/min-serials" --trusted-keys "$staged/trusted-keys" "$staged/policy/payments-ios-team.yaml" || bad "the packed policy is not accepted"
+  [[ "$(<"$staged/state/min-serials")" == $'company-baseline 1\npayments-ios-team 1' ]] || bad "unexpected serial record"
   rules=$(zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8) || bad "pf-sync --print fails"
   [[ "$rules" == *'vm_net = "10.1.2.0/29"'* && "$rules" == *'to $host_ip port 3128'* && "$rules" == *'block drop in quick on bridge100 inet from $vm_net to any'* ]] || bad "pf-sync prints unexpected rules"
   mkdir "$work/bin"
   printf '#!/bin/sh\n[ "$1" = list ] && echo "[]"\nexit 0\n' > "$work/bin/tart"; chmod 755 "$work/bin/tart"
   plan=$(PATH="$work/bin:$PATH" DEVFENCE_ROOT="$staged" zsh "$payload/usr/local/bin/devfence-up" --dry-run) || bad "devfence-up --dry-run fails"
   [[ "$plan" == *"VM ios-dev (missing)"* && "$plan" == *'"pull"'* && "$plan" == *"$DIGEST"* && "$plan" == *"--upstream-auth-helper $staged/helpers/negotiate"* ]] || bad "devfence-up --dry-run prints an unexpected plan"
+  # rollback: this Mac has already accepted a newer baseline
+  print -r -- $'company-baseline 2\npayments-ios-team 1' > "$staged/state/min-serials"
+  zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules from a rolled-back policy"
+  PATH="$work/bin:$PATH" DEVFENCE_ROOT="$staged" zsh "$payload/usr/local/bin/devfence-up" --dry-run >/dev/null 2>&1 && bad "devfence-up went on with a rolled-back policy"
+  "$DEVFENCE_BIN" policy accept --min-serials "$staged/state/min-serials" --trusted-keys "$staged/trusted-keys" "$staged/policy/payments-ios-team.yaml" >/dev/null 2>&1 && bad "a rolled-back policy was accepted"
+  print -r -- $'company-baseline 1\npayments-ios-team 1' > "$staged/state/min-serials"
   echo "# changed" >> "$staged/policy/company-baseline.yaml"
   zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules from a tampered policy"
   PATH="$work/bin:$PATH" DEVFENCE_ROOT="$staged" zsh "$payload/usr/local/bin/devfence-up" --dry-run >/dev/null 2>&1 && bad "devfence-up went on with a tampered policy"
@@ -85,4 +98,4 @@ else
   bad "expected one package in host/build"
 fi
 (( fail )) && exit 1
-echo "check-host: ok (package builds, holds the expected files, scripts refuse a tampered policy)"
+echo "check-host: ok (package builds, holds the expected files, scripts refuse a tampered or rolled-back policy)"

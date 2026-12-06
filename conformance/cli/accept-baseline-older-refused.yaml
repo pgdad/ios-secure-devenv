@@ -1,0 +1,30 @@
+id: accept-baseline-older-refused
+feature: policy-rollback
+args: [policy, accept, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/base.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: base, environment: development, serial: 3}
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata:
+      name: p
+      environment: development
+      extends: [base]
+      serial: 9
+  state/serials: {$raw: 'base 4
+
+      p 5
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: base, pointer: ''}
+  written: {state/serials: 'base 4
+
+      p 5
+
+      '}

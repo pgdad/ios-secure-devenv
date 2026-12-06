@@ -30,7 +30,7 @@ const (
 
 type options struct {
 	command, file, policyDir, now, format, target string
-	trustedKeys                                   string
+	trustedKeys, minSerials                       string
 	guestHome, vmNet, hostIP, iface               string
 	noVerify                                      bool
 	given                                         map[string]bool
@@ -65,13 +65,14 @@ func validCIDR(s string) bool {
 }
 
 func parseArgs(args []string) (*options, error) {
-	if len(args) < 2 || args[0] != "policy" || (args[1] != "validate" && args[1] != "render") {
+	if len(args) < 2 || args[0] != "policy" || (args[1] != "validate" && args[1] != "render" && args[1] != "accept") {
 		return nil, errors.New("unknown command")
 	}
 	o := &options{command: args[1], format: "text", guestHome: "/Users/dev", iface: "bridge100", given: map[string]bool{}}
 	values := map[string]*string{
 		"--policy-dir": &o.policyDir, "--now": &o.now, "--trusted-keys": &o.trustedKeys, "--format": &o.format, "--target": &o.target,
-		"--guest-home": &o.guestHome, "--vm-net": &o.vmNet, "--host-ip": &o.hostIP, "--interface": &o.iface,
+		"--min-serials": &o.minSerials,
+		"--guest-home":  &o.guestHome, "--vm-net": &o.vmNet, "--host-ip": &o.hostIP, "--interface": &o.iface,
 	}
 	renderOnly := map[string]bool{"--target": true, "--guest-home": true, "--vm-net": true, "--host-ip": true, "--interface": true}
 	rest := args[2:]
@@ -113,6 +114,9 @@ func parseArgs(args []string) (*options, error) {
 	if o.given["--trusted-keys"] == o.noVerify {
 		return nil, errors.New("exactly one of --trusted-keys and --no-verify-signature is needed")
 	}
+	if o.command == "accept" && !o.given["--min-serials"] {
+		return nil, errors.New("policy accept needs --min-serials")
+	}
 	if !homePattern.MatchString(o.guestHome) {
 		return nil, errors.New("--guest-home must be an absolute path")
 	}
@@ -140,9 +144,12 @@ func parseArgs(args []string) (*options, error) {
 }
 
 const usage = `usage:
-  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] (--trusted-keys <file> | --no-verify-signature) <file>
+  devfence policy validate [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json] [--min-serials <file>]
+                           (--trusted-keys <file> | --no-verify-signature) <file>
+  devfence policy accept   --min-serials <file> [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
+                           (--trusted-keys <file> | --no-verify-signature) <file>
   devfence policy render --target nono-agent|nono-test|claude|gw|vm|pf [--policy-dir <dir>] [--now <YYYY-MM-DD>]
-                         [--format text|json] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
+                         [--format text|json] [--min-serials <file>] (--trusted-keys <file> | --no-verify-signature) [--guest-home <path>]
                          [--vm-net <cidr> --host-ip <ipv4> [--interface <name>]] <file>
   devfence gw ... (see spec/gw.md)
   devfence vm up|status|down ... (see spec/vm.md)
@@ -204,6 +211,14 @@ func (c *checker) evaluate(o *options) (*effective, error) {
 			c.checkSignature(top.Name, o.file, data, keys)
 		}
 	}
+	if o.given["--min-serials"] {
+		if serials, ok := loadSerials(o.minSerials, o.command == "accept"); ok {
+			c.serials = serials
+		} else {
+			c.add("error", "DF-S006", "", "", "the serial record cannot be read or is invalid")
+		}
+	}
+	c.checkSerial(top)
 	base, overlay := top, (*doc)(nil)
 	if len(top.Extends) > 0 {
 		overlay = top
@@ -219,6 +234,7 @@ func (c *checker) evaluate(o *options) (*effective, error) {
 		if keys != nil {
 			c.checkSignature(base.Name, filepath.Join(o.policyDir, name+".yaml"), baseData, keys)
 		}
+		c.checkSerial(base)
 		stop := false
 		if base.Name != name {
 			c.add("error", "DF-P013", top.Name, "/metadata/extends/0", "baseline file name and metadata.name differ")
@@ -351,6 +367,12 @@ func Main(args []string, stdout, stderr io.Writer) int {
 		return exitInternal
 	}
 	code := c.report(stderr, o.format)
+	if code == exitOK && eff != nil && o.command == "accept" {
+		if err := c.writeSerials(o.minSerials); err != nil {
+			fmt.Fprintf(stderr, "devfence: cannot write %s: %v\n", o.minSerials, err)
+			return exitIO
+		}
+	}
 	if code != exitOK || eff == nil || o.command != "render" {
 		return code
 	}

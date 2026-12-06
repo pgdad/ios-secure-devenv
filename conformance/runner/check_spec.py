@@ -104,7 +104,7 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
             content = examples[content["$example"]]
         files[name] = content
     expect = case.get("expect") or {}
-    if set(expect) - {"exit", "diagnostics", "stdout", "calls", "seen", "checks", "connects"} or not isinstance(expect.get("exit"), int):
+    if set(expect) - {"exit", "diagnostics", "stdout", "calls", "seen", "checks", "connects", "written"} or not isinstance(expect.get("exit"), int):
         bad(where, "expect needs exit, and may have diagnostics and stdout")
         continue
     if expect["exit"] in (2, 5, 6, 7, 8, 10) or args[0] == "version" or (args[0] in ("vm", "run", "doctor", "guard", "audit") and "diagnostics" not in expect):

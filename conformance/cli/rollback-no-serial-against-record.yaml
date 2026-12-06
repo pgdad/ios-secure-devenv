@@ -1,0 +1,16 @@
+id: rollback-no-serial-against-record
+feature: policy-rollback
+note: A policy without a serial has serial 0.
+args: [policy, validate, --no-verify-signature, --now, '2026-12-05', --min-serials, state/serials, policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+  state/serials: {$raw: 'p 1
+
+      '}
+expect:
+  exit: 4
+  diagnostics:
+  - {severity: error, code: DF-S005, policy: p, pointer: ''}

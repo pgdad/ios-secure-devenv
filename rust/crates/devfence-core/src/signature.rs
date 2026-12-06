@@ -60,6 +60,71 @@ pub(crate) fn load_trusted_keys(path: &str) -> Option<BTreeMap<String, Vec<u8>>>
     Some(keys)
 }
 
+/// Reads a serial record. A missing file is an empty record when `missing_ok`.
+pub(crate) fn load_serials(path: &str, missing_ok: bool) -> Option<BTreeMap<String, i64>> {
+    let data = match std::fs::read(path) {
+        Ok(data) => data,
+        Err(e) if missing_ok && e.kind() == ErrorKind::NotFound => return Some(BTreeMap::new()),
+        Err(_) => return None,
+    };
+    let text = std::str::from_utf8(&data).ok()?;
+    let pattern = Regex::new(r"\A([a-z][a-z0-9-]{0,62}) ([1-9][0-9]{0,11})\z").ok()?;
+    let mut serials = BTreeMap::new();
+    for line in text.split('\n') {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let m = pattern.captures(line)?;
+        if serials
+            .insert(m[1].to_string(), m[2].parse().ok()?)
+            .is_some()
+        {
+            return None;
+        }
+    }
+    Some(serials)
+}
+
+/// Adds DF-S005 when the policy is older than the record allows.
+pub(crate) fn check_serial(c: &mut Checker, name: &str, serial: i64) {
+    c.read.push((name.to_string(), serial));
+    let newest = c.serials.as_ref().and_then(|s| s.get(name).copied());
+    if let Some(newest) = newest.filter(|newest| serial < *newest) {
+        let message = format!("serial {serial} is lower than the newest accepted serial {newest}");
+        c.add("error", "DF-S005", name, "", &message);
+    }
+}
+
+/// Replaces the serial record with one raised to the policies that were read.
+pub(crate) fn write_serials(c: &Checker, path: &str) -> std::io::Result<()> {
+    let mut serials = c.serials.clone().unwrap_or_default();
+    for (name, serial) in &c.read {
+        if *serial > serials.get(name).copied().unwrap_or(0) {
+            serials.insert(name.clone(), *serial);
+        }
+    }
+    let text: String = serials
+        .iter()
+        .map(|(name, serial)| format!("{name} {serial}\n"))
+        .collect();
+    let target = Path::new(path);
+    let folder = match target.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let tmp = folder.join(format!(".min-serials-{}", std::process::id()));
+    let written = std::fs::write(&tmp, text)
+        .and_then(|_| {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o644))
+        })
+        .and_then(|_| std::fs::rename(&tmp, target));
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    written
+}
+
 /// Verifies `<path>.sig` over the policy bytes and adds DF-S001 or DF-S002.
 pub(crate) fn check_signature(
     c: &mut Checker,
