@@ -3,6 +3,7 @@ package devfence
 // The guest self-test, as in spec/doctor.md.
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -141,9 +142,16 @@ func matches(path, want string) string {
 
 // connectProbe asks the gateway for a tunnel. It returns the status, 0 for no usable
 // answer and -1 when the gateway cannot be reached.
-func connectProbe(gateway, target string, timeout time.Duration) int {
-	conn, err := net.DialTimeout("tcp", gateway, timeout)
-	if err != nil {
+func connectProbe(gateway []string, target string, timeout time.Duration) int {
+	var conn net.Conn
+	for _, address := range gateway {
+		c, err := net.DialTimeout("tcp", address, timeout)
+		if err == nil {
+			conn = c
+			break
+		}
+	}
+	if conn == nil {
 		return -1
 	}
 	defer conn.Close()
@@ -249,6 +257,15 @@ func doctorMain(args []string, stdout, stderr io.Writer) int {
 		return exitDoctor
 	}
 	bedrock := eff.HasClaude && eff.Provider == "bedrock"
+	// The lookup is done once and without the timeout: with DNS blocked it can be slow.
+	var gateway []string
+	if !d.sandboxed {
+		host, port, _ := cutLast(d.gateway, ":")
+		ips, _ := net.DefaultResolver.LookupIP(context.Background(), "ip4", host)
+		for _, ip := range ips {
+			gateway = append(gateway, net.JoinHostPort(ip.String(), port))
+		}
+	}
 
 	checks := map[string]func() (string, string){}
 	checks["profiles"] = func() (string, string) {
@@ -289,7 +306,7 @@ func doctorMain(args []string, stdout, stderr io.Writer) int {
 	probeAll := func(targets []string, wantAllowed bool) (string, string) {
 		var problems []string
 		for _, target := range targets {
-			status := connectProbe(d.gateway, target, d.timeout)
+			status := connectProbe(gateway, target, d.timeout)
 			allowed := status >= 200 && status <= 299
 			switch {
 			case status == -1:

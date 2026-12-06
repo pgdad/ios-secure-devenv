@@ -71,6 +71,12 @@ and its bytes equal the named output of `policy render` for this policy, with `H
 | `dns-blocked` | a DNS query sent over UDP to `--dns-probe` gets no reply within the timeout | never |
 | `denied-paths` | no denied path can be read, and at least one exists | no denied path exists |
 
+**Gateway address.** The gateway host is looked up once, before the first check, and not
+at all with `--sandboxed`. Only IPv4 addresses are used. The lookup is not bounded by
+`--timeout`: in the guest a name lookup can take several seconds, because DNS is blocked
+and only the hosts file answers. When the lookup fails or gives no IPv4 address, the
+gateway cannot be reached.
+
 **Gateway probes.** For each target, in the order given below, `devfence` opens a new TCP
 connection to the gateway, sends
 

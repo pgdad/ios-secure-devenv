@@ -33,6 +33,8 @@ struct DoctorOptions {
     dns_probe: String,
     timeout: Duration,
     sandboxed: bool,
+    /// The gateway's IPv4 addresses, looked up once.
+    addresses: Vec<SocketAddr>,
 }
 
 /// Checks <host>:<port>; with ip_only the host must be an IPv4 address.
@@ -64,6 +66,7 @@ fn parse_args(args: &[String]) -> Result<DoctorOptions, String> {
         dns_probe: "1.1.1.1:53".into(),
         timeout: Duration::from_secs(3),
         sandboxed: false,
+        addresses: Vec::new(),
     };
     let mut timeout = "3".to_string();
     let mut positional = Vec::new();
@@ -157,13 +160,10 @@ fn mismatch(path: &str, want: &str) -> Option<String> {
 
 /// Asks the gateway for a tunnel. Returns the status, 0 for no usable answer and -1
 /// when the gateway cannot be reached.
-fn connect_probe(gateway: &str, target: &str, timeout: Duration) -> i32 {
-    let Ok(addresses) = gateway.to_socket_addrs() else {
-        return -1;
-    };
-    let Some(mut conn) = addresses
-        .into_iter()
-        .find_map(|a| TcpStream::connect_timeout(&a, timeout).ok())
+fn connect_probe(gateway: &[SocketAddr], target: &str, timeout: Duration) -> i32 {
+    let Some(mut conn) = gateway
+        .iter()
+        .find_map(|a| TcpStream::connect_timeout(a, timeout).ok())
     else {
         return -1;
     };
@@ -247,7 +247,7 @@ fn verdict(problems: Vec<String>) -> Verdict {
 fn probe_all(d: &DoctorOptions, targets: &[String], want_allowed: bool) -> Verdict {
     let mut problems = Vec::new();
     for target in targets {
-        let status = connect_probe(&d.gateway, target, d.timeout);
+        let status = connect_probe(&d.addresses, target, d.timeout);
         let allowed = (200..=299).contains(&status);
         if status == -1 {
             problems.push(format!("cannot reach the gateway for {target}"));
@@ -396,7 +396,7 @@ fn run_check(id: &str, d: &DoctorOptions, eff: &Effective, home: &str) -> Verdic
 
 /// Runs `devfence doctor` and returns the exit code.
 pub fn main(args: &[String]) -> i32 {
-    let d = match parse_args(args) {
+    let mut d = match parse_args(args) {
         Ok(d) => d,
         Err(message) => {
             eprint!("devfence: {message}\n{USAGE}");
@@ -425,6 +425,12 @@ pub fn main(args: &[String]) -> i32 {
     if !valid_home(&home) {
         eprintln!("devfence: HOME is not set to a usable folder");
         return EXIT_DOCTOR;
+    }
+    // The lookup is done once and without the timeout: with DNS blocked it can be slow.
+    if !d.sandboxed {
+        if let Ok(found) = d.gateway.to_socket_addrs() {
+            d.addresses = found.filter(SocketAddr::is_ipv4).collect();
+        }
     }
     let mut ok = true;
     let mut list = Vec::new();
