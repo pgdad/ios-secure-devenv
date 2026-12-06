@@ -158,3 +158,19 @@ pub fn main(args: &[String]) -> i32 {
         .exec();
     fail(&format!("cannot run {}: {error}", r.nono))
 }
+
+/// `devfence guard`: exit 0 only inside the sandbox, else 2 (spec/run.md).
+pub fn guard(args: &[String]) -> i32 {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let inside = args.is_empty()
+        && !home.is_empty()
+        && crate::doctor::path_state(&format!("{home}/Library/Keychains"))
+            == crate::doctor::PathState::Denied;
+    if inside {
+        return EXIT_OK;
+    }
+    eprintln!(
+        "devfence: this process is not inside the nono sandbox; start Claude Code with claude-safe"
+    );
+    EXIT_USAGE
+}

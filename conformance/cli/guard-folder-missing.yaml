@@ -1,0 +1,7 @@
+id: guard-folder-missing
+feature: guard
+note: Without the folder there is no proof of a sandbox.
+args: [guard]
+files: {}
+dirs: [home]
+expect: {exit: 2}

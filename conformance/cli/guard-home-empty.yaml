@@ -1,0 +1,8 @@
+id: guard-home-empty
+feature: guard
+args: [guard]
+files: {}
+dirs: [home/Library/Keychains]
+modes: {home/Library/Keychains: '000'}
+env: {HOME: ''}
+expect: {exit: 2}

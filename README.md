@@ -31,7 +31,7 @@ Host names for the final product are placeholders.
 | Gateway | Allow-list proxy on the host, the only address the VM can reach | `devfence gw` |
 | nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. Both are rendered in the guest from the policy: `spec/examples/dev-baseline.yaml` in development, the signed company policy in the final product | `guest/configure-dev.sh`, `guest/final/install.sh` |
 | Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run` | `guest/dev/`, `guest/final/` |
-| Managed settings | Provider lock, permission deny rules, managed hooks only; rendered from the policy | `guest/configure-dev.sh`, `guest/final/install.sh` |
+| Managed settings | Provider lock, permission deny rules, managed hooks only, and a hook that runs `devfence guard` so Claude Code refuses to work outside the sandbox; rendered from the policy | `guest/configure-dev.sh`, `guest/final/install.sh` |
 
 ## Development and final variants
 

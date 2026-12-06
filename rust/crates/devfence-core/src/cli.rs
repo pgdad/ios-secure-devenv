@@ -28,6 +28,7 @@ const USAGE: &str = "usage:
   devfence vm up|status|down ... (see spec/vm.md)
   devfence run [--profile agent|test] -- <command>... (see spec/run.md)
   devfence doctor ... <file> (see spec/doctor.md)
+  devfence guard (see spec/run.md)
   devfence version
 ";
 

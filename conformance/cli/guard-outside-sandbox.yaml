@@ -1,0 +1,7 @@
+id: guard-outside-sandbox
+feature: guard
+note: The folder can be listed, so nothing confines this process. Exit 2 is what blocks a Claude Code hook.
+args: [guard]
+files: {}
+dirs: [home/Library/Keychains]
+expect: {exit: 2}

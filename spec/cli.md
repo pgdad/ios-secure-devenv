@@ -17,6 +17,7 @@ devfence gw              see gw.md
 devfence vm up|status|down   see vm.md
 devfence run             see run.md
 devfence doctor          see doctor.md
+devfence guard           see run.md
 devfence version
 ```
 

@@ -95,6 +95,7 @@ Claude Code managed settings.
   "allowedProviders": ["bedrock"]                    or ["anthropic"] for provider subscription
   "env": { see below },
   "forceLoginMethod": "claudeai"                     provider subscription only
+  "hooks": { see below },
   "permissions": {
     "deny": sorted: agents.claude.denyTools plus the built-in rules,
     "disableBypassPermissionsMode": "disable"
@@ -106,6 +107,24 @@ Claude Code managed settings.
 
 Built-in deny rules: `Bash(curl *)`, `Bash(wget *)`, `Read(~/.aws/**)`,
 `Read(~/.config/devfence/**)`, `Read(~/.ssh/**)`.
+
+`hooks` is always the same. It runs the sandbox guard (`run.md`, "Guard") before every
+prompt and every tool call, so a `claude` started outside the launcher refuses to work.
+With `allowManagedHooksOnly` no other hook can run.
+
+```json
+{
+  "PreToolUse": [
+    {
+      "hooks": [ { "command": "/usr/local/bin/devfence guard", "timeout": 10, "type": "command" } ],
+      "matcher": "*"
+    }
+  ],
+  "UserPromptSubmit": [
+    { "hooks": [ { "command": "/usr/local/bin/devfence guard", "timeout": 10, "type": "command" } ] }
+  ]
+}
+```
 
 `env`, all values strings:
 

@@ -135,3 +135,13 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	}
 	return fail(fmt.Sprintf("cannot run %s: %v", r.nono, err))
 }
+
+// guardMain is `devfence guard`: exit 0 only inside the sandbox, else 2 (spec/run.md).
+func guardMain(args []string, stderr io.Writer) int {
+	home := os.Getenv("HOME")
+	if len(args) == 0 && home != "" && pathState(home+"/Library/Keychains") == "denied" {
+		return exitOK
+	}
+	fmt.Fprintln(stderr, "devfence: this process is not inside the nono sandbox; start Claude Code with claude-safe")
+	return exitUsage
+}

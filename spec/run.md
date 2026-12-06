@@ -68,3 +68,27 @@ With `--dry-run` the checks are done and the start is printed as canonical JSON,
 ```
 
 `environment` holds the variables that are set, not the ones removed.
+
+## Guard
+
+```text
+devfence guard
+```
+
+`devfence guard` tells whether the calling process is inside the nono sandbox. Claude
+Code runs it as a managed hook before every prompt and every tool call (`render.md`,
+target `claude`), so that a `claude` started without the launcher refuses to work.
+
+macOS has no public way to ask whether a process is sandboxed, so the guard probes a
+path that both profiles deny: `$HOME/Library/Keychains`. It exists in every macOS home
+folder.
+
+- The path exists and cannot be read (as in `doctor.md`, "Denied paths"): exit 0, no output.
+- Anything else, namely the path can be read, it does not exist, `HOME` is not set or
+  empty, or any argument is given: a message on stderr, exit 2.
+
+The exit code is 2 in every failing case because that is the code with which a Claude
+Code hook blocks. The guard must never fail open.
+
+This detects; it does not prevent. A person who can change the managed settings, or who
+runs another program, is not stopped by it. The VM boundary is what holds then.

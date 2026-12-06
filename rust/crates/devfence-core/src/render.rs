@@ -125,6 +125,27 @@ pub fn render_nono(e: &Effective, profile: &str, guest_home: &str) -> String {
     canonical_json(&object(out))
 }
 
+/// Runs `devfence guard` before every prompt and every tool call.
+fn guard_hooks() -> Value {
+    let guard = || {
+        Value::Arr(vec![object(vec![
+            ("command", s("/usr/local/bin/devfence guard")),
+            ("timeout", Value::Int(10)),
+            ("type", s("command")),
+        ])])
+    };
+    object(vec![
+        (
+            "PreToolUse",
+            Value::Arr(vec![object(vec![("hooks", guard()), ("matcher", s("*"))])]),
+        ),
+        (
+            "UserPromptSubmit",
+            Value::Arr(vec![object(vec![("hooks", guard())])]),
+        ),
+    ])
+}
+
 pub fn render_claude(e: &Effective) -> String {
     let mut env = vec![
         ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", s("1")),
@@ -181,6 +202,7 @@ pub fn render_claude(e: &Effective) -> String {
         out.push(("requiredMinimumVersion", s(&e.min_ver)));
     }
     out.push(("env", object(env)));
+    out.push(("hooks", guard_hooks()));
     canonical_json(&object(out))
 }
 

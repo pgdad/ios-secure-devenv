@@ -98,6 +98,17 @@ func renderNono(e *effective, profile, guestHome string) string {
 	return canonicalJSON(out)
 }
 
+// guardHooks runs `devfence guard` before every prompt and every tool call.
+func guardHooks() map[string]any {
+	guard := func() []any {
+		return []any{map[string]any{"command": "/usr/local/bin/devfence guard", "timeout": int64(10), "type": "command"}}
+	}
+	return map[string]any{
+		"PreToolUse":       []any{map[string]any{"hooks": guard(), "matcher": "*"}},
+		"UserPromptSubmit": []any{map[string]any{"hooks": guard()}},
+	}
+}
+
 func renderClaude(e *effective) string {
 	env := map[string]any{
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
@@ -111,6 +122,7 @@ func renderClaude(e *effective) string {
 		"allowManagedPermissionRulesOnly": true,
 		"allowedProviders":                []any{"bedrock"},
 		"env":                             env,
+		"hooks":                           guardHooks(),
 		"permissions":                     map[string]any{"deny": strList(sortedUnique(deny)), "disableBypassPermissionsMode": "disable"},
 		"sandbox":                         map[string]any{"enabled": false},
 	}

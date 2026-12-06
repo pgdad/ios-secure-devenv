@@ -1,0 +1,8 @@
+id: guard-folder-is-a-readable-file
+feature: guard
+args: [guard]
+files:
+  home/Library/Keychains: {$raw: 'x
+
+      '}
+expect: {exit: 2}

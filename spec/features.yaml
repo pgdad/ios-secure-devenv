@@ -33,3 +33,7 @@ features:
     spec: [doctor.md, render.md, cli.md]
     rust: done
     go: done
+  - id: guard
+    spec: [run.md, render.md]
+    rust: done
+    go: done

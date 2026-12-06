@@ -1,0 +1,8 @@
+id: guard-inside-sandbox
+feature: guard
+note: 'Mode 000 stands in for the sandbox: the keychain folder exists and cannot be read.'
+args: [guard]
+files: {}
+dirs: [home/Library/Keychains]
+modes: {home/Library/Keychains: '000'}
+expect: {exit: 0}

@@ -16,6 +16,31 @@
     "NODE_EXTRA_CA_CERTS": "/Library/DevFence/company-ca.pem",
     "OTEL_EXPORTER_OTLP_ENDPOINT": "https://otel.example-company.com"
   },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "/usr/local/bin/devfence guard",
+            "timeout": 10,
+            "type": "command"
+          }
+        ],
+        "matcher": "*"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "/usr/local/bin/devfence guard",
+            "timeout": 10,
+            "type": "command"
+          }
+        ]
+      }
+    ]
+  },
   "permissions": {
     "deny": [
       "Bash(curl *)",

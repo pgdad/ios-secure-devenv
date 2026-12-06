@@ -210,13 +210,13 @@ fn dns_answered(probe: &str, timeout: Duration) -> bool {
 }
 
 #[derive(PartialEq)]
-enum PathState {
+pub(crate) enum PathState {
     Absent,
     Denied,
     Readable,
 }
 
-fn path_state(path: &str) -> PathState {
+pub(crate) fn path_state(path: &str) -> PathState {
     let meta = match std::fs::metadata(path) {
         Ok(meta) => meta,
         Err(e) if e.kind() == ErrorKind::NotFound => return PathState::Absent,

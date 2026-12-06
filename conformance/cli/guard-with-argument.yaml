@@ -1,0 +1,8 @@
+id: guard-with-argument
+feature: guard
+note: Any argument fails closed.
+args: [guard, --quiet]
+files: {}
+dirs: [home/Library/Keychains]
+modes: {home/Library/Keychains: '000'}
+expect: {exit: 2}
