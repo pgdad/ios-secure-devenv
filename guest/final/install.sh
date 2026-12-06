@@ -1,0 +1,68 @@
+#!/bin/zsh
+# FINAL product. Runs inside the guest as `admin` (the image build copies this folder in).
+# Installs devfence, the signed policy and everything rendered from it. Safe to re-run.
+#   zsh install.sh <policy name>
+# Expected next to this script:
+#   devfence                      the binary
+#   trusted-keys                  public keys the policy must be signed with
+#   policy/<name>.yaml and .sig   the policy; its baseline and that .sig too, if it has one
+#   claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist
+# Nothing here is rendered unless the signature checks pass.
+set -euo pipefail
+HERE="${0:A:h}"
+name=${1:?usage: zsh install.sh <policy name>}
+[[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "bad policy name" >&2; exit 2; }
+[[ "$(sysctl -n kern.hv_vmm_present)" == 1 ]] || { echo "Not a VM; refusing to run." >&2; exit 1; }
+[[ "$(id -un)" == admin ]] || { echo "Run as admin." >&2; exit 1; }
+for f in devfence trusted-keys "policy/$name.yaml" "policy/$name.yaml.sig" claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist; do
+  [[ -s "$HERE/$f" ]] || { echo "missing $HERE/$f" >&2; exit 1; }
+done
+sudo -v
+
+managed="/Library/Application Support/ClaudeCode"
+keys=/Library/DevFence/trusted-keys
+policy="/Library/DevFence/policy/$name.yaml"
+
+echo "== 1/4 devfence, trusted keys and the signed policy (root-owned)"
+sudo install -d -o root -g wheel -m 755 /usr/local/bin /usr/local/libexec "$managed" /Library/DevFence /Library/DevFence/profiles /Library/DevFence/policy
+sudo install -o root -g wheel -m 755 "$HERE/devfence" /usr/local/bin/devfence
+sudo install -o root -g wheel -m 644 "$HERE/trusted-keys" "$keys"
+sudo rm -f /Library/DevFence/policy/*(N)
+for f in "$HERE"/policy/*.yaml "$HERE"/policy/*.yaml.sig; do
+  sudo install -o root -g wheel -m 644 "$f" "/Library/DevFence/policy/${f:t}"
+done
+/usr/local/bin/devfence policy validate --trusted-keys "$keys" "$policy"
+
+echo "== 2/4 rendered from the policy: nono profiles, managed settings, gateway names"
+render() {
+  /usr/local/bin/devfence policy render --target "$1" --guest-home /Users/dev --trusted-keys "$keys" "$policy" > "$HERE/rendered"
+  sudo install -o root -g wheel -m 644 "$HERE/rendered" "$2"
+  rm -f "$HERE/rendered"
+}
+render nono-agent /Library/DevFence/profiles/nono-agent.json
+render nono-test /Library/DevFence/profiles/nono-test.json
+render claude "$managed/managed-settings.json"
+/usr/local/bin/devfence policy render --target gw --trusted-keys "$keys" "$policy" | /usr/bin/jq -r '.viaProxy[], .direct[].host' > "$HERE/rendered"
+sudo install -o root -g wheel -m 644 "$HERE/rendered" /Library/DevFence/gateway-names
+rm -f "$HERE/rendered"
+# only what the policy renders may be in the profile folder
+for f in /Library/DevFence/profiles/*(N); do
+  [[ "${f:t}" == nono-agent.json || "${f:t}" == nono-test.json ]] || sudo rm -f "$f"
+done
+
+echo "== 3/4 launchers and the gateway name daemon"
+sudo install -o root -g wheel -m 755 "$HERE/claude-safe" /usr/local/bin/claude-safe
+sudo install -o root -g wheel -m 755 "$HERE/devfence-test" /usr/local/bin/devfence-test
+sudo install -o root -g wheel -m 755 "$HERE/devfence-gw-hosts" /usr/local/libexec/devfence-gw-hosts
+sudo install -o root -g wheel -m 644 "$HERE/com.devfence.gw-hosts.plist" /Library/LaunchDaemons/com.devfence.gw-hosts.plist
+sudo launchctl bootout system/com.devfence.gw-hosts 2>/dev/null || true
+sudo launchctl bootstrap system /Library/LaunchDaemons/com.devfence.gw-hosts.plist
+for d in .claude work Library/Developer/Xcode/DerivedData; do
+  sudo -u dev -H mkdir -p "/Users/dev/$d"
+done
+(cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/herdr integration uninstall claude 2>/dev/null) || true
+
+echo "== 4/4 self-test as dev (the gateway checks need the gateway running on the host)"
+(cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/nono-agent.json && sudo -u dev -H /opt/homebrew/bin/nono profile validate /Library/DevFence/profiles/nono-test.json)
+/usr/local/bin/devfence version
+(cd /Users/dev && sudo -u dev -H /usr/local/bin/devfence doctor --trusted-keys "$keys" "$policy") || { echo "doctor reported a problem; see the report above" >&2; exit 1; }

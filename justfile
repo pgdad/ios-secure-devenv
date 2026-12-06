@@ -1,5 +1,5 @@
 # Guard: the final product must never allow subscription use.
-check-final:
+check-final: build-go
     zsh guest/check-final.sh
 
 

@@ -2,12 +2,19 @@
 # Keeps /etc/hosts in step with the VM's default gateway, which is the host. Softnet picks
 # a different subnet on every start, so nothing can hard-code it.
 #  - gateway.devfence -> the gateway
-#  - the allowed API names -> the gateway too. DNS is blocked in the VM and nono resolves a
-#    name locally before it forwards to the upstream proxy; without an entry that lookup
-#    hangs for 20+ s. Traffic still goes through the proxy by hostname, never to this address.
+#  - the hosts the policy allows -> the gateway too. DNS is blocked in the VM and nono
+#    resolves a name locally before it forwards to the upstream proxy; without an entry that
+#    lookup hangs for 20+ s. Traffic still goes through the proxy by hostname, never to this
+#    address. The names are in /Library/DevFence/gateway-names, one per line, written at
+#    install time from `devfence policy render --target gw`.
 gw=$(/sbin/route -n get default 2>/dev/null | /usr/bin/awk '/gateway:/{print $2}')
 [[ "$gw" == <->.<->.<->.<-> ]] || exit 0
-names=(gateway.devfence api.anthropic.com claude.ai platform.claude.com)
+names=(gateway.devfence)
+if [[ -r /Library/DevFence/gateway-names ]]; then
+  while read -r name; do
+    [[ "$name" =~ '^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$' ]] && names+=("$name")
+  done < /Library/DevFence/gateway-names
+fi
 tmp=$(/usr/bin/mktemp -t devfence-hosts) || exit 1
 /usr/bin/grep -v '# devfence$' /etc/hosts | /usr/bin/grep -v '[[:space:]]gateway\.devfence$' > "$tmp"
 print -r -- "$gw ${names[*]} # devfence" >> "$tmp"

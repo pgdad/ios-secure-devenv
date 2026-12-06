@@ -1,13 +1,6 @@
 #!/bin/zsh
 # /usr/local/bin/claude-safe (FINAL product; root-owned, mode 755)
-# Bedrock only: credentials come from the company LLM gateway or short-lived STS.
-set -eu
-case "$(pwd -P)/" in
-  "$HOME/work/"* | "/Volumes/My Shared Files/"?*) ;;
-  *) echo "claude-safe: run from inside ~/work or a VM share" >&2; exit 1 ;;
-esac
-export CLAUDE_CONFIG_DIR="$HOME/.claude"
-# In a herdr pane, tell herdr this pane runs Claude (no hook: the agent must not reach herdr's socket).
-[[ "${HERDR_ENV:-}" == 1 ]] && export HERDR_AGENT=claude
-exec /opt/homebrew/bin/nono run --profile /Library/DevFence/profiles/company-claude.json \
-  --allow-cwd --audit-integrity -- /usr/local/bin/claude "$@"
+# Starts Claude Code under nono with the agent profile rendered from the signed policy.
+# devfence run checks the working folder and the profile and removes credentials of other
+# providers from the environment (spec/run.md). Bedrock only.
+exec /usr/local/bin/devfence run -- /usr/local/bin/claude "$@"

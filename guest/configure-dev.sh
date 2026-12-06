@@ -21,6 +21,10 @@ render() { /usr/local/bin/devfence policy render --target "$1" --guest-home /Use
 render nono-agent /Library/DevFence/profiles/nono-agent.json
 render nono-test /Library/DevFence/profiles/nono-test.json
 render claude "$managed/managed-settings.json"
+# the names the gateway daemon points at the gateway: the hosts the policy allows
+/usr/local/bin/devfence policy render --target gw --no-verify-signature "$policy" | /usr/bin/jq -r '.viaProxy[], .direct[].host' > "$HERE/rendered"
+sudo install -o root -g wheel -m 644 "$HERE/rendered" /Library/DevFence/gateway-names
+rm -f "$HERE/rendered"
 sudo rm -f /Library/DevFence/profiles/company-claude.json /Library/DevFence/profiles/company-dev.json   # hand-written, before devfence
 sudo install -o root -g wheel -m 755 "$HERE/claude-safe" /usr/local/bin/claude-safe
 sudo install -o root -g wheel -m 755 "$HERE/devfence-test" /usr/local/bin/devfence-test

@@ -29,16 +29,18 @@ Host names for the final product are placeholders.
 | Tart VM with Softnet | Default-deny egress; the guest can reach only the gateway port on the host | `devfence vm up` |
 | Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
 | Gateway | Allow-list proxy on the host, the only address the VM can reach | `devfence gw` |
-| nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. In development both are rendered in the guest from `spec/examples/dev-baseline.yaml` | `guest/configure-dev.sh`, `guest/final/` |
-| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest | `guest/dev/` |
-| Managed settings | Provider lock, permission deny rules, managed hooks only; rendered from the policy in development | `guest/configure-dev.sh`, `guest/final/` |
+| nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. Both are rendered in the guest from the policy: `spec/examples/dev-baseline.yaml` in development, the signed company policy in the final product | `guest/configure-dev.sh`, `guest/final/install.sh` |
+| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run` | `guest/dev/`, `guest/final/` |
+| Managed settings | Provider lock, permission deny rules, managed hooks only; rendered from the policy | `guest/configure-dev.sh`, `guest/final/install.sh` |
 
 ## Development and final variants
 
 While this tooling is being built, the agent in the VM signs in with a Claude subscription
 (`guest/dev/`). The final product allows Bedrock only (`guest/final/`), and
-`just check-final` fails if anything in the final files could allow a subscription or an
-API key.
+`just check-final` fails if anything in the final files, or in what `devfence` renders from
+the production example policies, could allow a subscription or an API key.
+`guest/final/install.sh <policy name>` installs the final product in a guest from a signed
+policy; it has not been run yet, because that needs Bedrock access and a real signing key.
 
 ## Requirements
 
