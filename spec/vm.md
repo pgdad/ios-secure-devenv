@@ -32,6 +32,9 @@ of objects. The VM is the object whose `Name` is the name and whose `Source` is 
 its `State` is a string. If the program cannot be run, exits with another code than 0, or
 prints something else, the exit code is 7.
 
+Tart writes `/` in names as the JSON escape `\/` (registry images in its cache have such
+names); the list must be read with that escape understood.
+
 ## `vm up`
 
 1. The policy is evaluated exactly as by `policy render --target vm`, with the same

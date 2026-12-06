@@ -126,6 +126,28 @@ fn parse_args(args: &[String]) -> Result<VmOptions, String> {
     Ok(v)
 }
 
+/// Turns the JSON escape `\/` into `/`. Tart writes registry image names that way, and
+/// the YAML reader used for the list does not know the escape.
+fn unescape_slashes(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            match chars.next() {
+                Some('/') => out.push('/'),
+                Some(next) => {
+                    out.push(c);
+                    out.push(next);
+                }
+                None => out.push(c),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// Reads the VM list. Ok(None) when there is no such local VM.
 fn vm_state(tart: &str, name: &str) -> Result<Option<String>, String> {
     let output = Command::new(tart)
@@ -137,7 +159,7 @@ fn vm_state(tart: &str, name: &str) -> Result<Option<String>, String> {
     }
     let parsed = std::str::from_utf8(&output.stdout)
         .ok()
-        .and_then(|text| parse_yaml(text).ok());
+        .and_then(|text| parse_yaml(&unescape_slashes(text)).ok());
     let Some(Value::Arr(list)) = parsed else {
         return Err(format!("{tart} list did not print a JSON list"));
     };

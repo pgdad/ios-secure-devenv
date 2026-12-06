@@ -1,0 +1,9 @@
+id: vm-status-with-registry-image-in-the-list
+feature: vm-control
+note: Tart writes / in registry image names as the JSON escape \/ .
+args: [vm, status]
+files: {}
+tart: {list: "[\n  {\n    \"State\" : \"stopped\",\n    \"Name\" : \"ghcr.io\\/cirruslabs\\/macos-tahoe-xcode:27.2\"\
+    ,\n    \"Running\" : false,\n    \"Source\" : \"OCI\"\n  },\n  {\n    \"State\" : \"stopped\",\n    \"Name\"\
+    \ : \"ios-dev\",\n    \"Running\" : false,\n    \"Source\" : \"local\"\n  }\n]\n"}
+expect: {exit: 0, stdout: "{\n  \"name\": \"ios-dev\",\n  \"state\": \"stopped\"\n}\n"}

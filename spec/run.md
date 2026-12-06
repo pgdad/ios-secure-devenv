@@ -80,8 +80,8 @@ Code runs it as a managed hook before every prompt and every tool call (`render.
 target `claude`), so that a `claude` started without the launcher refuses to work.
 
 macOS has no public way to ask whether a process is sandboxed, so the guard probes a
-path that both profiles deny: `$HOME/Library/Keychains`. It exists in every macOS home
-folder.
+path that both profiles deny: `$HOME/Library/Keychains`. macOS creates it at the first
+sign-in on the screen; the guest install creates it too, for guests only reached over SSH.
 
 - The path exists and cannot be read (as in `doctor.md`, "Denied paths"): exit 0, no output.
 - Anything else, namely the path can be read, it does not exist, `HOME` is not set or

@@ -42,6 +42,8 @@ for d in .config .claude work Library/Developer/Xcode/DerivedData; do
   sudo -u dev -H mkdir -p "/Users/dev/$d"
 done
 sudo -u dev -H mkdir -p -m 700 /Users/dev/.config/devfence
+# devfence guard probes this folder; macOS only creates it at the first sign-in on the screen
+sudo -u dev -H mkdir -p -m 700 /Users/dev/Library/Keychains
 
 echo "== 3/4 development token (staged with --with-token; an installed one is kept)"
 if [[ -s "$HERE/claude-token" ]]; then

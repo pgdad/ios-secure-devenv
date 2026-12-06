@@ -33,8 +33,14 @@ variable "policy" {
 
 variable "xcode_path" {
   type        = string
-  default     = "/Applications/Xcode.app"
-  description = "Where Xcode is in the base image."
+  default     = ""
+  description = "Where Xcode is in the base image. Empty: the Xcode the base image has selected."
+}
+
+variable "remove_casks" {
+  type        = string
+  default     = "claude-code codex kiro-cli"
+  description = "Homebrew casks of the base image to remove: agent tools that would run outside the sandbox."
 }
 
 variable "admin_user" {
@@ -90,6 +96,7 @@ build {
     environment_vars = [
       "DEV_PASSWORD=${var.dev_password}",
       "XCODE=${var.xcode_path}",
+      "REMOVE_CASKS=${var.remove_casks}",
     ]
     inline = ["zsh /Users/${var.admin_user}/devfence-stage/base.sh"]
   }

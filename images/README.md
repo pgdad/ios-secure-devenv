@@ -16,7 +16,6 @@ packer init images
 PKR_VAR_dev_password=... packer build \
   -var policy=<policy name> \
   -var base_image=<registry>/macos-xcode:<pinned tag> \
-  -var xcode_path=/Applications/Xcode.app \
   images
 ```
 
@@ -31,17 +30,19 @@ for `devfence vm up`.
 2. `guest/final/install.sh <policy> --image-build`: `devfence`, the trusted keys, the
    signed policy, and what is rendered from it (nono profiles, managed settings, gateway
    names), the CA bundle, the launchers and the gateway name daemon. It ends with
-   `devfence doctor`; the build fails if any check fails other than the two that need the
-   gateway, which is not there during a build.
+   `devfence doctor`; the build fails if a check of the installed files fails. The four
+   network checks are not judged, because a build guest has the build network and no gateway.
 3. The staging folder is removed from the guest.
 
 ## What the base image must have
 
-- macOS 15 or later with Xcode at `xcode_path`.
+- macOS 15 or later with Xcode, selected with `xcode-select` (or name it with `-var xcode_path=...`).
 - Homebrew at `/opt/homebrew`, pointed at the company's mirror.
 - An admin user that can use `sudo` without a password during the build
   (`admin_user`, `admin_password`).
 - FileVault off, or SSH cannot reach the guest before someone signs in.
+- No other agent tools. The public Cirrus Labs image ships Homebrew casks of Claude Code,
+  Codex and Kiro; the build removes the casks named in `remove_casks`.
 
 ## After the build
 
@@ -51,7 +52,11 @@ for `devfence vm up`.
 
 ## Status
 
-The template passes `packer validate` and the staging script has been run with the example
-policies signed by the test key. A full build has not been run: it needs a base image
-with Xcode, and the final product needs Bedrock access, the identity proxy and a real
-signing key (plan, Phase 0).
+A test build has been run from the public image `ghcr.io/cirruslabs/macos-tahoe-xcode:27.2`
+with the example `payments-ios-team` policy signed by the test key. Started with
+`devfence vm up` and a gateway, the image passed every `devfence doctor` check except
+`gateway-allows`, which cannot pass with the example's placeholder company hosts; the
+guard hook passed inside `devfence run` and blocked outside it.
+
+Not yet done: a build from a company base image with a policy signed by a real key, and a
+Claude Code session through Bedrock and the identity proxy (plan, Phase 0).

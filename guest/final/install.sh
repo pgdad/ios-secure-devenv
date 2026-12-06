@@ -2,8 +2,8 @@
 # FINAL product. Runs inside the guest as `admin` (the image build copies this folder in).
 # Installs devfence, the signed policy and everything rendered from it. Safe to re-run.
 #   zsh install.sh <policy name> [--image-build]
-# With --image-build there is no gateway yet, so the self-test at the end only has to pass
-# the checks that need no network.
+# With --image-build the guest has the build network, not the isolated one, and there is
+# no gateway, so the self-test at the end only has to pass the checks that need no network.
 # Expected next to this script:
 #   devfence                      the binary
 #   trusted-keys                  public keys the policy must be signed with
@@ -26,7 +26,8 @@ esac
 for f in devfence trusted-keys "policy/$name.yaml" "policy/$name.yaml.sig" claude-safe devfence-test devfence-gw-hosts com.devfence.gw-hosts.plist; do
   [[ -s "$HERE/$f" ]] || { echo "missing $HERE/$f" >&2; exit 1; }
 done
-sudo -v
+# sudo -v asks for a password even where sudo needs none, as in an image build
+sudo -n true 2>/dev/null || sudo -v
 
 managed="/Library/Application Support/ClaudeCode"
 keys=/Library/DevFence/trusted-keys
@@ -75,6 +76,9 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.devfence.gw-hosts.pli
 for d in .claude work Library/Developer/Xcode/DerivedData; do
   sudo -u dev -H mkdir -p "/Users/dev/$d"
 done
+# devfence guard probes this folder. macOS only creates it at the first sign-in on the
+# screen, so a guest that is only reached over SSH would never have it.
+sudo -u dev -H mkdir -p -m 700 /Users/dev/Library/Keychains
 (cd /Users/dev && sudo -u dev -H /opt/homebrew/bin/herdr integration uninstall claude 2>/dev/null) || true
 
 echo "== 4/4 self-test as dev (the gateway checks need the gateway running on the host)"
@@ -83,7 +87,7 @@ echo "== 4/4 self-test as dev (the gateway checks need the gateway running on th
 report=$(cd /Users/dev && sudo -u dev -H /usr/local/bin/devfence doctor --timeout 1 --trusted-keys "$keys" "$policy") || true
 print -r -- "$report"
 if (( image_build )); then
-  failed=$(print -r -- "$report" | /usr/bin/jq -r '[.checks[] | select(.status == "fail" and (.id | startswith("gateway-") | not)) | .id] | join(" ")')
+  failed=$(print -r -- "$report" | /usr/bin/jq -r '[.checks[] | select(.status == "fail" and (.id | IN("gateway-allows", "gateway-refuses", "direct-blocked", "dns-blocked") | not)) | .id] | join(" ")')
 else
   failed=$(print -r -- "$report" | /usr/bin/jq -r '[.checks[] | select(.status == "fail") | .id] | join(" ")')
 fi

@@ -106,13 +106,29 @@ func parseVMArgs(args []string) (*vmOptions, error) {
 	return v, nil
 }
 
+// unescapeSlashes turns the JSON escape \/ into /. Tart writes registry image names that
+// way, and the YAML reader used for the list does not know the escape.
+func unescapeSlashes(in []byte) []byte {
+	out := make([]byte, 0, len(in))
+	for i := 0; i < len(in); i++ {
+		if in[i] == '\\' && i+1 < len(in) {
+			if in[i+1] != '/' {
+				out = append(out, in[i])
+			}
+			i++
+		}
+		out = append(out, in[i])
+	}
+	return out
+}
+
 // vmState reads the VM list. found is false when there is no such local VM.
 func vmState(tart, name string) (state string, found bool, err error) {
 	out, err := exec.Command(tart, "list", "--format", "json").Output()
 	if err != nil {
 		return "", false, fmt.Errorf("cannot run %s list: %w", tart, err)
 	}
-	value, err := parseYAML(out)
+	value, err := parseYAML(unescapeSlashes(out))
 	list, isList := value.([]any)
 	if err != nil || !isList {
 		return "", false, fmt.Errorf("%s list did not print a JSON list", tart)
