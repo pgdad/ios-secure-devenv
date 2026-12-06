@@ -35,7 +35,7 @@ steps:
 log:
 - {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
   reason: ok}
-- {event: close, id: 1, bytesUp: 2000000, bytesDown: 2040000}
+- {event: close, id: 1, bytesUp: 2000000, bytesDown: 2040000, reason: end}
 - {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 443, decision: allow,
   route: direct, reason: ok}
-- {event: close, id: 2, bytesUp: 2000000, bytesDown: 2052000}
+- {event: close, id: 2, bytesUp: 2000000, bytesDown: 2052000, reason: end}

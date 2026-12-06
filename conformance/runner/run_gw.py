@@ -19,6 +19,9 @@ it demand a client certificate from the trusted CA, `maxVersion: "1.2"` caps the
 The case's own `tls` says which files the gateway gets: `ca` and `client` (good or rogue).
 
 A step with `bulk: n` sends n lines of 1000 bytes while reading the answers.
+A step with `trickle: n` then sends n more pings, 0.4 seconds apart, and reads each answer.
+A step with `hold: true` then sends nothing and expects the gateway to close the
+connection by itself, not sooner than 0.5 and not later than 6 seconds.
 
 A fake answers every line it receives with "<label> <line>": the fake proxy's label is
 "proxy <host>:<port>" (the CONNECT target it was given), an origin's is "origin <host>:<port>".
@@ -41,7 +44,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[2]
 BIN = os.path.abspath(os.environ["DEVFENCE_BIN"])
 KEYS = {"listening": ["time", "event", "address", "policy", "upstream"],
         "connect": ["time", "event", "id", "client", "method", "host", "port", "decision", "route", "reason"],
-        "close": ["time", "event", "id", "bytesUp", "bytesDown"]}
+        "close": ["time", "event", "id", "bytesUp", "bytesDown", "reason"]}
 PING = b"ping\n"
 
 
@@ -305,6 +308,33 @@ def run_case(case, certs):
                             got += chunk
                         if got != want:
                             problems.append(f"{where}: tunnel answered {got[:200]!r} ({len(got)} bytes), expected {want[:200]!r} ({len(want)} bytes)")
+                        for _ in range(step.get("trickle", 0)):
+                            time.sleep(0.4)
+                            client.sendall(PING)
+                            want, got = expect["via"].encode() + b" " + PING, b""
+                            while len(got) < len(want):
+                                chunk = client.recv(4096)
+                                if not chunk:
+                                    break
+                                got += chunk
+                            if got != want:
+                                problems.append(f"{where}: trickle answered {got!r}, expected {want!r}")
+                                break
+                        if step.get("hold"):
+                            started = time.time()
+                            client.settimeout(6)
+                            try:
+                                extra = client.recv(4096)
+                            except socket.timeout:
+                                problems.append(f"{where}: the gateway did not close the idle connection in 6 seconds")
+                                continue
+                            except ConnectionResetError:
+                                extra = b""
+                            if extra:
+                                problems.append(f"{where}: unexpected bytes on an idle connection")
+                            elif time.time() - started < 0.5:
+                                problems.append(f"{where}: the connection was closed before the idle timeout")
+                            continue
                         client.shutdown(socket.SHUT_WR)
                         if client.recv(4096):
                             problems.append(f"{where}: unexpected bytes after the answer")

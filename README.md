@@ -12,7 +12,8 @@ one Mac. The `devfence` tool that will replace them is written twice, in Go (`go
 (`rust/`), against one contract in `spec/`. So far both implement `devfence policy validate`,
 `devfence policy render` and the egress gateway `devfence gw` (CONNECT tunnels, plain HTTP
 forwarding, TLS and mTLS to the identity proxy with PEM files, and Kerberos or keychain
-credentials through a helper program in `gateway/helpers`). Policies are signed with
+credentials through a helper program in `gateway/helpers`). A tunnel with no traffic
+for 15 minutes is closed (`--idle-timeout`). Policies are signed with
 Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
 A policy carries a `serial`, and a Mac refuses one older than the newest it has accepted
 (`devfence policy accept`, rollback protection). `devfence vm reset` recreates the VM from the image the signed policy names (`vm.image`, a

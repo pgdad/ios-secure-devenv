@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,7 +30,7 @@ const (
 
 const gwUsage = `usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
-              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
+              [--head-timeout <seconds>] [--idle-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
               [--upstream-cert <pem> --upstream-key <pem>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
               (--trusted-keys <file> | --no-verify-signature) <file>
 `
@@ -40,6 +41,7 @@ type gwOptions struct {
 	allowFrom                             *net.IPNet
 	connectTo                             map[string]string
 	headTimeout                           time.Duration
+	idleTimeout                           time.Duration
 	fixedNow                              bool
 	helper                                string
 	upstreamCA, upstreamCert, upstreamKey string
@@ -75,14 +77,14 @@ func validGatewayHost(s string) bool {
 }
 
 func parseGwArgs(args []string) (*gwOptions, error) {
-	g := &gwOptions{connectTo: map[string]string{}, headTimeout: 10 * time.Second}
+	g := &gwOptions{connectTo: map[string]string{}, headTimeout: 10 * time.Second, idleTimeout: 900 * time.Second}
 	g.policy = options{command: "gw", format: "text", given: map[string]bool{}}
 	o := &g.policy
-	var listen, allowFrom, headTimeout string
+	var listen, allowFrom, headTimeout, idleTimeout string
 	single := map[string]*string{
 		"--policy-dir": &o.policyDir, "--now": &o.now, "--format": &o.format, "--trusted-keys": &o.trustedKeys,
 		"--min-serials": &o.minSerials,
-		"--listen":      &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout,
+		"--listen":      &listen, "--allow-from": &allowFrom, "--head-timeout": &headTimeout, "--idle-timeout": &idleTimeout,
 		"--upstream-auth-helper": &g.helper, "--upstream-ca": &g.upstreamCA, "--upstream-cert": &g.upstreamCert, "--upstream-key": &g.upstreamKey,
 	}
 	var positional []string
@@ -162,6 +164,13 @@ func parseGwArgs(args []string) (*gwOptions, error) {
 			return nil, errors.New("--head-timeout must be 1 to 300 seconds")
 		}
 		g.headTimeout = time.Duration(n) * time.Second
+	}
+	if o.given["--idle-timeout"] {
+		n, ok := parsePort(idleTimeout, false)
+		if !ok {
+			return nil, errors.New("--idle-timeout must be 1 to 65535 seconds")
+		}
+		g.idleTimeout = time.Duration(n) * time.Second
 	}
 	for flag, value := range map[string]string{"--upstream-auth-helper": g.helper, "--upstream-ca": g.upstreamCA, "--upstream-cert": g.upstreamCert, "--upstream-key": g.upstreamKey} {
 		if o.given[flag] && !strings.HasPrefix(value, "/") {
@@ -311,6 +320,20 @@ func (g *gateway) credential() (string, bool) {
 		return "", false
 	}
 	return validCredential(out, g.authType)
+}
+
+// activityReader notes the time of every read that brought bytes.
+type activityReader struct {
+	r    io.Reader
+	last *atomic.Int64
+}
+
+func (a activityReader) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		a.last.Store(time.Now().UnixNano())
+	}
+	return n, err
 }
 
 func closeWrite(c net.Conn) {
@@ -547,16 +570,38 @@ func (g *gateway) handle(id int64, client net.Conn) {
 		_, err2 = io.WriteString(client, "HTTP/1.1 200 Connection established\r\n\r\n")
 	}
 	if err2 != nil {
-		g.log("close", field{"id", id}, field{"bytesUp", int64(0)}, field{"bytesDown", int64(0)})
+		g.log("close", field{"id", id}, field{"bytesUp", int64(0)}, field{"bytesDown", int64(0)}, field{"reason", "end"})
 		return
 	}
+	// Idle timeout: when neither side has sent a byte for that long, both connections are
+	// ended, which ends the two copies below.
+	var last atomic.Int64
+	var idle atomic.Bool
+	last.Store(time.Now().UnixNano())
+	stop := make(chan struct{})
+	go func() {
+		for {
+			wait := g.opts.idleTimeout - time.Since(time.Unix(0, last.Load()))
+			if wait <= 0 {
+				idle.Store(true)
+				client.SetDeadline(time.Now())
+				server.SetDeadline(time.Now())
+				return
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(wait):
+			}
+		}
+	}()
 	var up, down int64
 	done := make(chan struct{})
 	go func() {
 		n, err := server.Write(early)
 		up = int64(n)
 		if err == nil {
-			copied, _ := io.Copy(server, client)
+			copied, _ := io.Copy(server, activityReader{client, &last})
 			up += copied
 		}
 		closeWrite(server)
@@ -565,12 +610,17 @@ func (g *gateway) handle(id int64, client net.Conn) {
 	n, err := client.Write(late)
 	down = int64(n)
 	if err == nil {
-		copied, _ := io.Copy(client, server)
+		copied, _ := io.Copy(client, activityReader{server, &last})
 		down += copied
 	}
 	closeWrite(client)
 	<-done
-	g.log("close", field{"id", id}, field{"bytesUp", up}, field{"bytesDown", down})
+	close(stop)
+	reason := "end"
+	if idle.Load() {
+		reason = "idle"
+	}
+	g.log("close", field{"id", id}, field{"bytesUp", up}, field{"bytesDown", down}, field{"reason", reason})
 }
 
 func gwMain(args []string, stdout, stderr io.Writer) int {

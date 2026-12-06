@@ -103,4 +103,4 @@ log:
   reason: upstream-auth}
 - {event: connect, id: 11, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
   reason: ok}
-- {event: close, id: 11, bytesUp: 5, bytesDown: 25}
+- {event: close, id: 11, bytesUp: 5, bytesDown: 25, reason: end}

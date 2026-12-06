@@ -45,10 +45,10 @@ steps:
 log:
 - {event: connect, id: 1, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 443, decision: allow, route: proxy,
   reason: ok}
-- {event: close, id: 1, bytesUp: 5, bytesDown: 25}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 25, reason: end}
 - {event: connect, id: 2, client: 127.0.0.1, method: CONNECT, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
   reason: ok}
-- {event: close, id: 2, bytesUp: 5, bytesDown: 30}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 30, reason: end}
 - {event: connect, id: 3, client: 127.0.0.1, method: CONNECT, host: pastebin.com, port: 443, decision: deny, route: '',
   reason: host}
 - {event: connect, id: 4, client: 127.0.0.1, method: CONNECT, host: claude.ai, port: 80, decision: deny, route: '',
@@ -61,4 +61,4 @@ log:
   reason: host}
 - {event: connect, id: 8, client: 127.0.0.1, method: CONNECT, host: github.example-company.com, port: 443, decision: allow,
   route: proxy, reason: ok}
-- {event: close, id: 8, bytesUp: 5, bytesDown: 42}
+- {event: close, id: 8, bytesUp: 5, bytesDown: 42, reason: end}

@@ -1,0 +1,10 @@
+id: gw-usage-idle-timeout-twice
+feature: gw-connect
+args: [gw, --listen, '127.0.0.1:0', --format, json, --no-verify-signature, --now, '2026-12-05', --idle-timeout,
+  '5', --idle-timeout, '5', policies/p.yaml]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development}
+expect: {exit: 2}

@@ -14,6 +14,7 @@ a PEM file for now), and the system trust store for the upstream proxy.
 ```text
 devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
             [--connect-to <host>:<port>=<ipv4>:<port>]... [--head-timeout <seconds>]
+            [--idle-timeout <seconds>]
             [--upstream-auth-helper <path>]
             [--upstream-ca <pem>] [--upstream-cert <pem> --upstream-key <pem>]
             [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
@@ -32,6 +33,8 @@ devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>]
   `host:port` twice is a usage error. It exists for tests and for pinning addresses.
 - `--head-timeout`: seconds allowed for reading a request head or an upstream response
   head, 1 to 300, default 10.
+- `--idle-timeout`: seconds a tunnel or forward may go without a byte in either
+  direction before the gateway ends it (see step 9), 1 to 65535, default 900.
 - `--upstream-auth-helper` is the program that supplies the credential for the identity
   proxy (see Upstream authentication). It must be an absolute path.
 - `--upstream-ca`, `--upstream-cert` and `--upstream-key` are PEM files for TLS to the
@@ -113,6 +116,10 @@ this order:
      head go to the client. When one direction ends, by end of stream or by error, the
      gateway stops writing to the other side (half-close) and keeps copying the other
      direction until it ends too.
+   - Idle timeout: when no byte has arrived from the client or from the target for the
+     idle timeout, counted from the start of the copying and then from the last byte
+     that arrived from either side, the gateway closes both connections. Bytes in one
+     direction keep the whole tunnel open, also after the other direction has ended.
 
 A forward carries one request per connection, and the policy for it is the same as for a
 tunnel: only host and port decide. The gateway does not read the request body or the
@@ -169,7 +176,7 @@ exactly these, in this order. `time` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
 ```json
 {"time":"...","event":"listening","address":"192.168.64.1:3128","policy":"company-baseline","upstream":"idproxy.example-company.com:8080"}
 {"time":"...","event":"connect","id":1,"client":"192.168.64.2","method":"CONNECT","host":"claude.ai","port":443,"decision":"allow","route":"proxy","reason":"ok"}
-{"time":"...","event":"close","id":1,"bytesUp":517,"bytesDown":4096}
+{"time":"...","event":"close","id":1,"bytesUp":517,"bytesDown":4096,"reason":"end"}
 ```
 
 - `listening` is the first line. `address` is the bound address with the real port;
@@ -185,7 +192,8 @@ exactly these, in this order. `time` is UTC, `YYYY-MM-DDTHH:MM:SSZ`.
   - `host` and `port` are the lower-cased host and the port once step 5 has passed;
     before that they are `""` and `0`.
   - `route` is `proxy` or `direct` once step 7 has passed, else `""`.
-- `close` is written when a tunnel or forward has ended in both directions. `bytesUp`
+- `close` is written when a tunnel or forward has ended in both directions. `reason` is
+  `idle` when the idle timeout ended it and `end` otherwise. `bytesUp`
   counts bytes written to the target and `bytesDown` bytes written to the client. The
   request head, the head the gateway sends to the target, the upstream proxy's response
   head and the 200 answer are not counted; a forwarded answer is counted whole.

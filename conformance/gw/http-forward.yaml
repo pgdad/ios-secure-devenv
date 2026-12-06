@@ -57,10 +57,10 @@ steps:
 log:
 - {event: connect, id: 1, client: 127.0.0.1, method: GET, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
   reason: ok}
-- {event: close, id: 1, bytesUp: 5, bytesDown: 283}
+- {event: close, id: 1, bytesUp: 5, bytesDown: 283, reason: end}
 - {event: connect, id: 2, client: 127.0.0.1, method: POST, host: crl.apple.com, port: 8080, decision: allow, route: direct,
   reason: ok}
-- {event: close, id: 2, bytesUp: 5, bytesDown: 265}
+- {event: close, id: 2, bytesUp: 5, bytesDown: 265, reason: end}
 - {event: connect, id: 3, client: 127.0.0.1, method: HEAD, host: ocsp.apple.com, port: 80, decision: allow, route: direct,
   reason: ok}
-- {event: close, id: 3, bytesUp: 5, bytesDown: 194}
+- {event: close, id: 3, bytesUp: 5, bytesDown: 194, reason: end}

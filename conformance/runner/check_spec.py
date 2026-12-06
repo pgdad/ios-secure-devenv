@@ -170,7 +170,7 @@ for path in sorted((ROOT / "conformance/gw").glob("*.yaml")):
                        "error": {"connect-failed", "upstream-auth", "upstream-unreachable", "upstream-tls", "upstream-refused"}}
             if entry["reason"] not in reasons.get(entry["decision"], set()):
                 bad(where, f"decision and reason do not fit: {entry}")
-        elif list(entry) != ["event", "id", "bytesUp", "bytesDown"] or entry["event"] != "close":
+        elif list(entry) != ["event", "id", "bytesUp", "bytesDown", "reason"] or entry["event"] != "close" or entry["reason"] not in ("end", "idle"):
             bad(where, f"bad log entry {entry}")
 
 TARGETS = {"nono-agent.json", "nono-test.json", "claude.json", "gw.json", "vm.json", "pf.conf"}

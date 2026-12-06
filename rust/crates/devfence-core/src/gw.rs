@@ -15,6 +15,7 @@ use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -24,7 +25,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 const USAGE: &str = "usage:
   devfence gw --listen <ipv4>[:<port>] [--allow-from <cidr>] [--connect-to <host>:<port>=<ipv4>:<port>]...
-              [--head-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
+              [--head-timeout <seconds>] [--idle-timeout <seconds>] [--upstream-auth-helper <path>] [--upstream-ca <pem>]
               [--upstream-cert <pem> --upstream-key <pem>] [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--format text|json]
               (--trusted-keys <file> | --no-verify-signature) <file>
 ";
@@ -35,6 +36,7 @@ struct GwOptions {
     allow_from: Option<(u32, u32)>,
     connect_to: BTreeMap<String, String>,
     head_timeout: Duration,
+    idle_timeout: Duration,
     fixed_now: bool,
     helper: String,
     upstream_ca: String,
@@ -77,6 +79,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
         (String::new(), String::new(), String::new(), String::new());
     let (mut upstream_ca, mut upstream_cert, mut upstream_key) =
         (String::new(), String::new(), String::new());
+    let mut idle_timeout = String::new();
     let mut positional = Vec::new();
     let mut i = 0;
     while i < args.len() {
@@ -90,6 +93,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             | "--listen"
             | "--allow-from"
             | "--head-timeout"
+            | "--idle-timeout"
             | "--upstream-auth-helper"
             | "--upstream-ca"
             | "--upstream-cert"
@@ -134,6 +138,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
                         "--upstream-ca" => upstream_ca = value,
                         "--upstream-cert" => upstream_cert = value,
                         "--upstream-key" => upstream_key = value,
+                        "--idle-timeout" => idle_timeout = value,
                         _ => head_timeout = value,
                     }
                 }
@@ -188,6 +193,13 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
             _ => return Err("--head-timeout must be 1 to 300 seconds".into()),
         }
     }
+    let mut idle = Duration::from_secs(900);
+    if o.given.contains("--idle-timeout") {
+        match parse_port(&idle_timeout, false) {
+            Some(n) => idle = Duration::from_secs(u64::from(n)),
+            None => return Err("--idle-timeout must be 1 to 65535 seconds".into()),
+        }
+    }
     for (flag, value) in [
         ("--upstream-auth-helper", &helper),
         ("--upstream-ca", &upstream_ca),
@@ -217,6 +229,7 @@ fn parse_args(args: &[String]) -> Result<GwOptions, String> {
         allow_from: network,
         connect_to,
         head_timeout: timeout,
+        idle_timeout: idle,
         fixed_now,
         helper,
         upstream_ca,
@@ -382,8 +395,49 @@ fn status_text(status: u16) -> &'static str {
     }
 }
 
+/// When the last byte arrived on a tunnel or forward, for the idle timeout.
+struct Idle {
+    start: Instant,
+    last_ms: AtomicU64,
+    fired: AtomicBool,
+}
+
+impl Idle {
+    fn touch(&self) {
+        let ms = self.start.elapsed().as_millis() as u64;
+        self.last_ms.store(ms, Ordering::Relaxed);
+    }
+}
+
+/// Starts the idle watch: when neither side has sent a byte for `timeout`, both
+/// connections are shut down, which ends the copies. It stops when the sender is dropped.
+fn watch_idle(
+    idle: &Arc<Idle>,
+    timeout: Duration,
+    client: &TcpStream,
+    server: &TcpStream,
+) -> Option<mpsc::Sender<()>> {
+    let (client, server) = (client.try_clone().ok()?, server.try_clone().ok()?);
+    let idle = Arc::clone(idle);
+    let (stop, stopped) = mpsc::channel::<()>();
+    std::thread::spawn(move || loop {
+        let last = Duration::from_millis(idle.last_ms.load(Ordering::Relaxed));
+        let quiet = idle.start.elapsed().saturating_sub(last);
+        if quiet >= timeout {
+            idle.fired.store(true, Ordering::Relaxed);
+            let _ = client.shutdown(Shutdown::Both);
+            let _ = server.shutdown(Shutdown::Both);
+            return;
+        }
+        if stopped.recv_timeout(timeout - quiet) != Err(mpsc::RecvTimeoutError::Timeout) {
+            return;
+        }
+    });
+    Some(stop)
+}
+
 /// Writes `first`, then copies until the source ends. Returns the bytes written.
-fn pump(from: &mut TcpStream, to: &mut TcpStream, first: &[u8]) -> i64 {
+fn pump(from: &mut TcpStream, to: &mut TcpStream, first: &[u8], idle: &Idle) -> i64 {
     if to.write_all(first).is_err() {
         return 0;
     }
@@ -393,6 +447,7 @@ fn pump(from: &mut TcpStream, to: &mut TcpStream, first: &[u8]) -> i64 {
         match from.read(&mut chunk) {
             Ok(0) => return total,
             Ok(n) => {
+                idle.touch();
                 if to.write_all(&chunk[..n]).is_err() {
                     return total;
                 }
@@ -470,17 +525,19 @@ fn relay_plain(
     mut server: TcpStream,
     first_up: Vec<u8>,
     late: &[u8],
+    idle: &Arc<Idle>,
 ) -> (i64, i64) {
     let (Ok(mut client_read), Ok(mut server_write)) = (client.try_clone(), server.try_clone())
     else {
         return (0, 0);
     };
+    let up_idle = Arc::clone(idle);
     let upward = std::thread::spawn(move || {
-        let n = pump(&mut client_read, &mut server_write, &first_up);
+        let n = pump(&mut client_read, &mut server_write, &first_up, &up_idle);
         let _ = server_write.shutdown(Shutdown::Write);
         n
     });
-    let down = pump(&mut server, &mut client, late);
+    let down = pump(&mut server, &mut client, late, idle);
     let _ = client.shutdown(Shutdown::Write);
     (upward.join().unwrap_or(0), down)
 }
@@ -510,12 +567,14 @@ fn relay_tls(
     tcp: TcpStream,
     first_up: Vec<u8>,
     late: &[u8],
+    idle: &Arc<Idle>,
 ) -> (i64, i64) {
     let (Ok(mut client_read), Ok(mut tcp_write)) = (client.try_clone(), tcp.try_clone()) else {
         return (0, 0);
     };
     let conn = Arc::new(Mutex::new(conn));
     let shared = Arc::clone(&conn);
+    let up_idle = Arc::clone(idle);
     let upward = std::thread::spawn(move || {
         let lock = || shared.lock().unwrap_or_else(|e| e.into_inner());
         let mut total = 0i64;
@@ -541,7 +600,10 @@ fn relay_tls(
             pending.clear();
             match client_read.read(&mut chunk) {
                 Ok(0) => break,
-                Ok(n) => pending.extend_from_slice(&chunk[..n]),
+                Ok(n) => {
+                    up_idle.touch();
+                    pending.extend_from_slice(&chunk[..n]);
+                }
                 Err(e) if e.kind() == ErrorKind::Interrupted => {}
                 Err(_) => break,
             }
@@ -581,7 +643,10 @@ fn relay_tls(
             }
             let n = match (&tcp).read(&mut cipher) {
                 Ok(0) => break,
-                Ok(n) => n,
+                Ok(n) => {
+                    idle.touch();
+                    n
+                }
                 Err(e) if e.kind() == ErrorKind::Interrupted => continue,
                 Err(_) => break,
             };
@@ -891,19 +956,37 @@ impl Gateway {
             || client
                 .write_all(b"HTTP/1.1 200 Connection established\r\n\r\n")
                 .is_ok();
+        let idle = Arc::new(Idle {
+            start: Instant::now(),
+            last_ms: AtomicU64::new(0),
+            fired: AtomicBool::new(false),
+        });
         if started {
+            let timeout = self.opts.idle_timeout;
             (up, down) = match server {
-                Server::Plain(tcp) => relay_plain(client, tcp, first_up, &late),
-                Server::Tls(conn, tcp) => relay_tls(client, *conn, tcp, first_up, &late),
+                Server::Plain(tcp) => {
+                    let _watch = watch_idle(&idle, timeout, &client, &tcp);
+                    relay_plain(client, tcp, first_up, &late, &idle)
+                }
+                Server::Tls(conn, tcp) => {
+                    let _watch = watch_idle(&idle, timeout, &client, &tcp);
+                    relay_tls(client, *conn, tcp, first_up, &late, &idle)
+                }
             };
             up = (up - head_length).max(0);
         }
+        let reason = if idle.fired.load(Ordering::Relaxed) {
+            "idle"
+        } else {
+            "end"
+        };
         self.log(
             "close",
             &[
                 ("id", Field::Number(id)),
                 ("bytesUp", Field::Number(up)),
                 ("bytesDown", Field::Number(down)),
+                ("reason", Field::Text(reason)),
             ],
         );
     }
