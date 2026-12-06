@@ -28,6 +28,124 @@ for a SIEM; `just audit` collects both in the development setup.
 `gw`. `DEVFENCE_IMPL=rust just up` uses the Rust binary instead of the Go one.
 Host names for the final product are placeholders.
 
+## Architecture
+
+### What runs where
+
+The agent runs in a VM that has one way out: a gateway on the host. Inside the VM the
+agent is confined once more by the nono sandbox.
+
+```mermaid
+flowchart LR
+  subgraph HOST["Host Mac"]
+    direction TB
+    UP["devfence vm up<br/>starts the VM with Softnet<br/>and the policy's shares"]
+    PF["pf anchor<br/>second wall for the VM subnet"]
+    GW["devfence gw<br/>allow-list proxy, port 3128<br/>logs every decision"]
+    HELPER["credential helper<br/>Kerberos or keychain"]
+    AUDIT["devfence audit export<br/>gateway log + nono sessions"]
+    subgraph VM["Tart macOS VM (guest)"]
+      direction TB
+      HERDR["herdr panes, user dev"]
+      LAUNCH["claude-safe / devfence-test<br/>devfence run"]
+      subgraph NONO["nono sandbox"]
+        CLAUDE["Claude Code<br/>managed settings + guard hook"]
+        XCODE["xcodebuild, Simulator tests"]
+      end
+      WATCH["watch daemon (root)<br/>ends agents outside nono"]
+      NAMES["gateway name daemon (root)<br/>gateway.devfence in /etc/hosts"]
+      WORK["~/work and VM shares<br/>project folders"]
+    end
+  end
+  IDP["Company identity proxy"]
+  BEDROCK["Amazon Bedrock,<br/>company Git and mirrors"]
+  OCSP["Direct hosts<br/>for example Apple OCSP"]
+  SIEM["SIEM"]
+
+  UP --> VM
+  HERDR --> LAUNCH --> NONO
+  CLAUDE --> WORK
+  XCODE --> WORK
+  NONO -- "only network path" --> GW
+  PF -. "blocks everything else" .- VM
+  GW --> HELPER
+  GW -- "viaProxy hosts, TLS or mTLS" --> IDP --> BEDROCK
+  GW -- "direct hosts, listed ports" --> OCSP
+  GW --> AUDIT --> SIEM
+```
+
+| Boundary | What enforces it | What it stops |
+| --- | --- | --- |
+| VM network | Softnet (default deny) and the host pf anchor | Any connection from the guest except to the gateway port |
+| Gateway | `devfence gw` with the policy's allow-list | Hosts and ports the policy does not name; idle tunnels are closed |
+| Sandbox | nono with the rendered `nono-agent` or `nono-test` profile | Reading keychains and other denied paths, writing outside the project folder, other network targets |
+| Agent settings | Claude Code managed settings, root-owned | Other providers, unmanaged hooks, denied tools; the `devfence guard` hook refuses to work outside nono |
+| Process watch | Root daemon running `devfence watch` every 5 seconds | A `claude` process that was started without the launcher |
+
+### From one signed policy to every setting
+
+Nothing above is configured by hand. One signed policy (a company baseline and a team
+overlay that can only narrow it) is the source, and `devfence` renders each setting from it.
+
+```mermaid
+flowchart TB
+  POLICY["Signed policy<br/>company baseline + team overlay<br/>Ed25519 signature, serial"]
+  KEYS["Trusted keys"]
+  RECORD["Serial record<br/>newest accepted serials"]
+  CHECK{"devfence<br/>signature, rollback,<br/>content checks"}
+  POLICY --> CHECK
+  KEYS --> CHECK
+  RECORD --> CHECK
+
+  subgraph HOSTSIDE["Host: installer package (host/)"]
+    direction TB
+    R_VM["target vm<br/>image by digest, isolation, shares"]
+    R_PF["target pf<br/>anchor for the VM subnet"]
+    R_GW["target gw<br/>allow-list, identity proxy"]
+  end
+  subgraph GUESTSIDE["Guest: image build (images/, guest/final/)"]
+    direction TB
+    R_AGENT["target nono-agent<br/>profile for Claude Code"]
+    R_TEST["target nono-test<br/>profile for Simulator tests"]
+    R_CLAUDE["target claude<br/>managed settings"]
+  end
+  CHECK --> HOSTSIDE
+  CHECK --> GUESTSIDE
+
+  R_VM --> A1["devfence vm reset / vm up"]
+  R_PF --> A2["pf-sync daemon"]
+  R_GW --> A3["devfence gw"]
+  R_AGENT --> A4["claude-safe"]
+  R_TEST --> A5["devfence-test"]
+  R_CLAUDE --> A6["Claude Code"]
+```
+
+- **Checked every time, not once.** The host commands, the guest install and the final
+  launchers each verify the signature and compare the serial with the record before they
+  act. A policy that is unsigned, changed or older than one already accepted stops them.
+- **Self-test.** `devfence doctor` in the guest compares the installed files with what
+  the policy renders and probes the boundary: allowed hosts pass, forbidden hosts are
+  refused, and direct connections and DNS are blocked.
+- **Two implementations, one contract.** `spec/` defines the behaviour. The Go and Rust
+  binaries must pass the same cases in `conformance/`, and random policies must give
+  identical results from both.
+
+### A session, step by step
+
+1. On the host, `devfence-up` (or `just up` in development) checks the policy, starts
+   the VM with Softnet, loads the pf anchor and starts the gateway.
+2. In the guest, the developer opens a herdr pane and runs `claude-safe` from a project
+   folder under `~/work` or a VM share.
+3. `devfence run` checks the folder, the policy and the profile, removes credentials of
+   other providers from the environment, and starts Claude Code under nono.
+4. Claude Code reads its managed settings; before every prompt and tool call the guard
+   hook confirms that the process is inside the sandbox.
+5. Every network request leaves through nono's proxy setting to the gateway, which allows
+   or refuses it by the policy and writes a log line.
+6. Allowed requests to company and Bedrock hosts go on through the identity proxy with
+   the developer's credential; the few direct hosts are connected directly.
+7. `devfence audit export` merges the gateway log and nono's session records for the SIEM.
+
 ## Layers
 
 | Layer | What it does | Where |
