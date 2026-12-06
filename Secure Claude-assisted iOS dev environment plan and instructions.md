@@ -257,6 +257,7 @@ ios-secure-devenv/
     cmd/devfence/
     internal/policy/  internal/render/  internal/gw/  internal/vm/
   images/                     # Packer template, staging and base scripts for the final guest image
+  host/                       # installer package for the host: devfence, signed policy, pf daemon, devfence-up
   policies/                   # company baseline + team overlays, signed
   .github/
     workflows/ci.yml  workflows/release.yml

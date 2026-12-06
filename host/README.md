@@ -1,0 +1,71 @@
+# Host package (final product)
+
+One installer package puts everything a developer Mac needs on the host side, so that
+after MDM has installed it the developer runs a single command, `devfence-up`.
+
+## What it installs
+
+| Path | What |
+|---|---|
+| `/usr/local/bin/devfence` | The tool |
+| `/usr/local/bin/devfence-up` | The developer's one command |
+| `/Library/DevFence/policy/`, `trusted-keys` | The signed policy (and its baseline) and the keys that verify it |
+| `/Library/DevFence/host.conf` | Policy name, VM name, image, bridge interface |
+| `/Library/DevFence/helpers/` | Credential helpers for the identity proxy (Kerberos, keychain) |
+| `/Library/DevFence/libexec/pf-sync`, `bridge-net` | The pf daemon's script and the VM network arithmetic |
+| `/Library/LaunchDaemons/com.devfence.pf-sync.plist` | Root daemon, runs `pf-sync` every 5 seconds |
+| `/Library/DevFence/upstream-ca.pem` | Only when the identity proxy uses https |
+| `/Library/DevFence/uninstall.sh` | Removes all of the above |
+
+Everything is owned by root, so the developer (and anything running as them) cannot change
+the policy, the keys or the scripts.
+
+## How it works
+
+- **pf without sudo.** Softnet picks a new network for the VM at every start. The root
+  daemon reads the bridge's address, renders the pf rules from the installed policy
+  (the signature is verified at every render), loads them into the anchor `devfence`, and
+  flushes the anchor when the bridge is gone. It also puts the anchor line back into
+  `/etc/pf.conf` if a macOS update removed it. Its log is `/var/log/devfence-pf-sync.log`.
+- **`devfence-up`** verifies the policy, creates the VM from the image in `host.conf` if
+  there is none (`devfence vm reset`), starts it (`devfence vm up`), waits until the daemon
+  has loaded the anchor for the VM's network, and runs the gateway in the foreground as
+  the developer, so the Kerberos ticket or keychain item is theirs. The gateway's
+  identity proxy arguments follow from the policy's `identityProxy.auth.type`.
+- **The install fails** if the installed policy does not verify against the installed keys.
+
+## Build
+
+```sh
+just build-helpers
+just host-pkg <policy name> <policy folder> <trusted keys> <image> [<upstream CA>]
+```
+
+`<image>` is a local VM name or a registry image pinned by digest
+(`<repository>@sha256:<digest>`). A policy that is not signed, or not Bedrock only, is not
+packed. `PKG_SIGN_IDENTITY="Developer ID Installer: ..."` signs the package; MDM needs a
+signed one. `VM_NAME` and `BRIDGE` change the defaults `ios-dev` and `bridge100`.
+
+The result is `host/build/devfence-host-<version>.pkg`.
+
+## What the Mac must already have
+
+- An M4 or newer Mac with macOS 15 or later.
+- Tart and Softnet, with Softnet's set-uid bit set, as its installer does.
+- For Kerberos: a ticket for the developer. For `basic-from-keychain`: the keychain item
+  (see the helper's header). For `mtls`: the certificate at
+  `/Library/DevFence/upstream-cert.pem` and the key at `~/.config/devfence/upstream-key.pem`.
+
+## Check
+
+`just check-host` builds the package from the example policies signed with the test key,
+compares its contents with the expected list, and runs `pf-sync` and `devfence-up` in
+their test modes, including against a tampered policy. It needs no root and installs nothing.
+
+## Status
+
+The package builds and `just check-host` passes. It has not been installed: that needs
+root, and on a development Mac its daemon would take over the pf anchor `devfence` that
+`just up` loads. So the daemon's real pf loading, the postinstall script and
+`uninstall.sh` have not run. The bridge interface is fixed in `host.conf`; a second VM gets
+`bridge101` and is not covered.

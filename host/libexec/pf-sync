@@ -1,0 +1,71 @@
+#!/bin/zsh
+# FINAL product, host. Run by the root LaunchDaemon com.devfence.pf-sync every few seconds.
+# Keeps the pf anchor "devfence" equal to what the installed, signed policy renders for
+# the VM bridge's current network, so the developer needs no sudo. Softnet is the first
+# wall; this anchor is the second one behind it.
+#   pf-sync                                   one pass, as root
+#   pf-sync --print <root> [<ipv4> <hex mask>] prints the rules for a staged root folder
+#                                             and changes nothing (for tests; no root needed)
+set -uo pipefail
+ROOT=/Library/DevFence
+BIN=/usr/local/bin/devfence
+ANCHOR=devfence
+PFCONF=/etc/pf.conf
+STATE=/var/run/devfence-pf.state
+print_only=0
+if [[ "${1:-}" == --print ]]; then
+  print_only=1
+  ROOT=${2:?usage: pf-sync --print <root> [<ipv4> <hex mask>]}
+  BIN=${DEVFENCE_BIN:-$BIN}
+elif (( $# )); then
+  echo "usage: pf-sync | pf-sync --print <root> [<ipv4> <hex mask>]" >&2; exit 2
+elif (( EUID != 0 )); then
+  echo "pf-sync: must run as root" >&2; exit 1
+fi
+HERE="${0:A:h}"
+conf() { /usr/bin/awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$ROOT/host.conf" }
+policy=$(conf policy); bridge=$(conf bridge)
+[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "pf-sync: bad policy or bridge in $ROOT/host.conf" >&2; exit 1; }
+file="$ROOT/policy/$policy.yaml"
+
+if (( print_only )) && [[ -n "${3:-}" ]]; then
+  net=$(zsh "$HERE/bridge-net" --calc "$3" "${4:-}") || exit 1
+else
+  net=$(zsh "$HERE/bridge-net" "$bridge") || net=""
+fi
+if [[ -z "$net" ]]; then
+  # no VM network: nothing may stay allowed
+  (( print_only )) && { echo "no address on $bridge"; exit 0; }
+  if [[ -e $STATE ]]; then
+    /sbin/pfctl -a $ANCHOR -F rules 2>/dev/null
+    rm -f $STATE
+    echo "pf-sync: $bridge is gone, anchor $ANCHOR flushed"
+  fi
+  exit 0
+fi
+host_ip=${net% *}; vm_net=${net#* }
+key="$host_ip $vm_net $policy $(/usr/bin/stat -f %m "$file" 2>/dev/null)"
+if (( ! print_only )) && [[ -e $STATE && "$(<$STATE)" == "$key" ]] && [[ -n "$(/sbin/pfctl -a $ANCHOR -sr 2>/dev/null)" ]]; then
+  exit 0
+fi
+
+# the signature is verified at every render
+rules=$("$BIN" policy render --target pf --vm-net "$vm_net" --host-ip "$host_ip" --interface "$bridge" --trusted-keys "$ROOT/trusted-keys" "$file") \
+  || { echo "pf-sync: cannot render the pf rules from $file" >&2; exit 1; }
+if (( print_only )); then
+  print -r -- "$rules"
+  exit 0
+fi
+print -r -- "$rules" | /sbin/pfctl -nf - 2>/dev/null || { echo "pf-sync: pfctl does not accept the rendered rules" >&2; exit 1; }
+# a macOS update can put back the stock pf.conf, so the anchor line is checked every time
+if ! /usr/bin/grep -qE "^anchor \"$ANCHOR\"" $PFCONF; then
+  [[ -e "$PFCONF.devfence-backup" ]] || cp -p $PFCONF "$PFCONF.devfence-backup"
+  print -r -- "anchor \"$ANCHOR\"" >> $PFCONF
+  /sbin/pfctl -nf $PFCONF 2>/dev/null || { echo "pf-sync: $PFCONF does not load" >&2; exit 1; }
+  /sbin/pfctl -f $PFCONF 2>/dev/null
+  echo "pf-sync: added anchor \"$ANCHOR\" to $PFCONF"
+fi
+print -r -- "$rules" | /sbin/pfctl -a $ANCHOR -f - 2>/dev/null || { echo "pf-sync: cannot load anchor $ANCHOR" >&2; exit 1; }
+/sbin/pfctl -s info 2>/dev/null | /usr/bin/grep -q "Status: Enabled" || /sbin/pfctl -E 2>/dev/null
+( umask 022; print -r -- "$key" > $STATE )
+echo "pf-sync: anchor $ANCHOR loaded for $vm_net on $bridge (policy $policy)"

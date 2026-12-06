@@ -1,0 +1,11 @@
+#!/bin/zsh
+# FINAL product, host package. Run as root by the installer after the files are in place.
+# The install fails if the installed policy does not verify against the installed keys.
+set -euo pipefail
+ROOT=/Library/DevFence
+policy=$(/usr/bin/awk -F= '$1 == "policy" { print $2; exit }' "$ROOT/host.conf")
+/usr/local/bin/devfence policy validate --trusted-keys "$ROOT/trusted-keys" "$ROOT/policy/$policy.yaml"
+# start, or restart with the new files, the daemon that keeps the pf anchor in step
+/bin/launchctl bootout system/com.devfence.pf-sync 2>/dev/null || true
+/bin/launchctl bootstrap system /Library/LaunchDaemons/com.devfence.pf-sync.plist
+exit 0

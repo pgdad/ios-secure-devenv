@@ -1,0 +1,86 @@
+#!/bin/zsh
+# FINAL product, host. The developer's one command: from an installed host package to a
+# running workspace.
+#   1. creates the VM from the pinned image if there is none (devfence vm reset)
+#   2. starts it with the isolation and shares of the signed policy (devfence vm up)
+#   3. waits until the root daemon has loaded the pf anchor for the VM's network
+#   4. runs the gateway in the foreground; its log is appended to
+#      ~/Library/Logs/DevFence/gateway.jsonl. Ctrl-C stops the gateway only; the VM is
+#      stopped with: devfence vm down
+# devfence-up --dry-run shows what would be done and starts nothing.
+# DEVFENCE_ROOT and DEVFENCE_BIN exist for tests.
+set -euo pipefail
+ROOT=${DEVFENCE_ROOT:-/Library/DevFence}
+BIN=${DEVFENCE_BIN:-/usr/local/bin/devfence}
+dry=0
+case "${1:-}" in
+  "") ;;
+  --dry-run) dry=1 ;;
+  *) echo "usage: devfence-up [--dry-run]" >&2; exit 2 ;;
+esac
+conf() { /usr/bin/awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$ROOT/host.conf" }
+[[ -r "$ROOT/host.conf" ]] || { echo "devfence-up: $ROOT/host.conf is missing; is the host package installed?" >&2; exit 1; }
+policy=$(conf policy); vm=$(conf vm); image=$(conf image); bridge=$(conf bridge)
+[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && -n "$vm" && -n "$image" && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "devfence-up: $ROOT/host.conf is incomplete" >&2; exit 1; }
+file="$ROOT/policy/$policy.yaml"
+keys=(--trusted-keys "$ROOT/trusted-keys")
+command -v tart >/dev/null || { echo "devfence-up: tart is not installed" >&2; exit 1; }
+
+"$BIN" policy validate "${keys[@]}" "$file"
+
+# the gateway's arguments for the identity proxy follow from the policy
+upstream=$("$BIN" policy render --target gw "${keys[@]}" "$file" | /usr/bin/jq -c '.upstream // {}')
+auth=$(print -r -- "$upstream" | /usr/bin/jq -r '.authType // "none"')
+url=$(print -r -- "$upstream" | /usr/bin/jq -r '.url // ""')
+gw=()
+case "$auth" in
+  kerberos)            gw+=(--upstream-auth-helper "$ROOT/helpers/negotiate") ;;
+  basic-from-keychain) gw+=(--upstream-auth-helper "$ROOT/helpers/basic-from-keychain") ;;
+  mtls)                gw+=(--upstream-cert "$ROOT/upstream-cert.pem" --upstream-key "$HOME/.config/devfence/upstream-key.pem") ;;
+esac
+[[ "$url" == https://* ]] && gw+=(--upstream-ca "$ROOT/upstream-ca.pem")
+
+state=$("$BIN" vm status --name "$vm" | /usr/bin/jq -r .state)
+if (( dry )); then
+  echo "policy $policy, VM $vm ($state), image $image, bridge $bridge, identity proxy auth $auth"
+  [[ "$state" == missing ]] && "$BIN" vm reset --image "$image" --name "$vm" --dry-run
+  [[ "$state" == stopped ]] && "$BIN" vm up --name "$vm" --dry-run "${keys[@]}" "$file"
+  echo "gateway: $BIN gw --listen <bridge address>:3128 --allow-from <VM network> ${gw[*]} ${keys[*]} $file"
+  exit 0
+fi
+
+logs="$HOME/Library/Logs/DevFence"
+mkdir -p -m 700 "$logs"
+if [[ "$state" == missing ]]; then
+  echo "== creating VM $vm from $image"
+  "$BIN" vm reset --image "$image" --name "$vm"
+  state=stopped
+fi
+if [[ "$state" == running ]]; then
+  echo "== VM $vm is already running"
+else
+  echo "== starting VM $vm"
+  # devfence vm up creates no folders; the policy's shares are made here
+  "$BIN" policy render --target vm "${keys[@]}" "$file" | /usr/bin/jq -r '.shares[].hostPath' | while read -r dir; do
+    mkdir -p "${dir/#\~/$HOME}"
+  done
+  "$BIN" vm up --name "$vm" "${keys[@]}" "$file" > "$logs/vm.log" 2>&1 &!
+fi
+
+net=""
+for i in {1..90}; do net=$(zsh "$ROOT/libexec/bridge-net" "$bridge") && break; net=""; sleep 2; done
+[[ -n "$net" ]] || { echo "devfence-up: no address on $bridge; see $logs/vm.log" >&2; exit 1; }
+host_ip=${net% *}; vm_net=${net#* }
+
+# the root daemon writes this file when the anchor for this network is loaded
+loaded=0
+for i in {1..30}; do
+  [[ -r /var/run/devfence-pf.state && "$(</var/run/devfence-pf.state)" == "$host_ip $vm_net $policy "* ]] && { loaded=1; break; }
+  sleep 1
+done
+(( loaded )) || { echo "devfence-up: the pf anchor for $vm_net is not loaded; is the daemon com.devfence.pf-sync running? (sudo launchctl print system/com.devfence.pf-sync)" >&2; exit 1; }
+
+log="$logs/gateway.jsonl"
+( umask 077; touch "$log" )
+echo "== gateway on $host_ip:3128 for $vm_net, log in $log (Ctrl-C stops the gateway; the VM is stopped with: devfence vm down --name $vm)"
+"$BIN" gw --listen "$host_ip:3128" --allow-from "$vm_net" "${gw[@]}" "${keys[@]}" "$file" | tee -a "$log"

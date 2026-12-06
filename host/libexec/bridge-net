@@ -1,0 +1,25 @@
+#!/bin/zsh
+# FINAL product, host. Prints "<host address> <VM network>" of the VM bridge, for example
+# "10.1.2.1 10.1.2.0/29". Softnet picks a new network at every VM start.
+#   bridge-net <interface>              reads the interface; exit 1 when it has no address
+#   bridge-net --calc <ipv4> <hex mask> only the arithmetic (for tests)
+# No Python: /usr/bin/python3 needs the command line tools, which a fresh Mac lacks.
+set -euo pipefail
+if [[ "${1:-}" == --calc ]]; then
+  ip=${2:-}; mask=${3:-}
+else
+  [[ "${1:-}" =~ '^[a-z]+[0-9]+$' ]] || { echo "usage: bridge-net <interface>" >&2; exit 2; }
+  line=$(/sbin/ifconfig "$1" 2>/dev/null | /usr/bin/awk '/inet /{print $2, $4; exit}') || true
+  [[ -n "${line:-}" ]] || exit 1
+  ip=${line% *}; mask=${line#* }
+fi
+[[ "$ip" =~ '^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$' ]] || { echo "bridge-net: bad address $ip" >&2; exit 2; }
+integer a=$(( 10#${match[1]} << 24 | 10#${match[2]} << 16 | 10#${match[3]} << 8 | 10#${match[4]} ))
+[[ "$mask" =~ '^0x[0-9a-f]{8}$' ]] || { echo "bridge-net: bad mask $mask" >&2; exit 2; }
+integer m=$(( mask ))
+integer bits=0 probe=$m
+# assignments, not (( )): a result of 0 would end the script under set -e
+while (( probe & 0x80000000 )); do bits+=1; probe=$(( (probe << 1) & 0xffffffff )); done
+(( probe == 0 )) || { echo "bridge-net: mask $mask is not a prefix" >&2; exit 2; }
+integer n=$(( a & m ))
+print -r -- "$ip $(( n >> 24 & 255 )).$(( n >> 16 & 255 )).$(( n >> 8 & 255 )).$(( n & 255 ))/$bits"

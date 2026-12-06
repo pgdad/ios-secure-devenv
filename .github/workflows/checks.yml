@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Shell syntax
         run: |
-          for f in *.sh gateway/*.sh guest/*.sh tools/*.sh images/*.sh guest/common/devfence-gw-hosts guest/dev/claude-safe guest/dev/devfence-test guest/final/claude-safe guest/final/devfence-test guest/final/install.sh; do
+          for f in *.sh gateway/*.sh guest/*.sh tools/*.sh images/*.sh host/*.sh host/bin/devfence-up host/libexec/pf-sync host/libexec/bridge-net host/scripts/postinstall guest/common/devfence-gw-hosts guest/dev/claude-safe guest/dev/devfence-test guest/final/claude-safe guest/final/devfence-test guest/final/install.sh; do
             zsh -n "$f"
           done
       - name: Spec, examples and conformance cases agree
@@ -47,6 +47,8 @@ jobs:
         run: |
           cc -O2 -Wall -Werror -o gateway/helpers/negotiate gateway/helpers/negotiate.c -framework GSS
           zsh -n gateway/helpers/basic-from-keychain
+      - name: Host package builds and its scripts refuse a tampered policy
+        run: zsh host/check.sh
       - name: Conformance, both binaries
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
