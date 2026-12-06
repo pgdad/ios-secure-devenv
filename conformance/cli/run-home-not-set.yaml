@@ -1,0 +1,15 @@
+id: run-home-not-set
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --, claude]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+env: {HOME: null}
+nono: {}
+expect: {exit: 8}

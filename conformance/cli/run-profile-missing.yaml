@@ -1,0 +1,11 @@
+id: run-profile-missing
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --profile, test, --, xcodebuild]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+nono: {}
+expect: {exit: 8}

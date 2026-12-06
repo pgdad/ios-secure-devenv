@@ -1,0 +1,70 @@
+# Run
+
+`devfence run` is the launcher inside the guest: it starts a command under nono with one
+of the two rendered profiles. It replaces hand-written launcher scripts. Both
+implementations must behave identically for everything in this file.
+
+The launcher is not a boundary against the person at the keyboard, who could call nono
+directly; the VM is. Its job is that an agent always starts with the right profile, from
+a folder that is safe to make writable, and without credentials of another provider.
+
+## Command
+
+```text
+devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run]
+             -- <command> [<argument>...]
+```
+
+- `--profile` picks the nono profile, default `agent`. `agent` is for Claude Code;
+  `test` is the wider profile for builds and Simulator tests (`render.md`).
+- `--profile-dir` is where the rendered profiles are, default `/Library/DevFence/profiles`.
+  The files are `nono-agent.json` and `nono-test.json`, the output of `policy render`.
+- `--nono` is the nono program, default `/opt/homebrew/bin/nono`. A value without a slash
+  is looked up on `PATH`.
+- Everything after `--` is the command; it is needed. Anything else before `--`, a flag
+  given twice, or a missing value is a usage error, exit 2.
+
+## Checks
+
+Exit code 8 means a check failed; a message on stderr says which. In this order:
+
+1. **Home.** The `HOME` environment variable must be set and not empty.
+2. **Working folder.** `--allow-cwd` makes the working folder writable for the command,
+   so it must be a project folder. With symbolic links resolved on both sides, the
+   working folder must be `$HOME/work` or below it, or a VM share (a folder directly
+   inside `/Volumes/My Shared Files`) or below one. `/Volumes/My Shared Files` itself
+   is not allowed.
+3. **Profile.** The profile file must exist, be a regular file, and not be writable by
+   group or others.
+
+## Start
+
+`devfence` replaces itself with
+
+```text
+agent:  <nono> run --profile <dir>/nono-agent.json --allow-cwd --audit-integrity -- <command>...
+test:   <nono> run -s --profile <dir>/nono-test.json --allow-cwd -- <command>...
+```
+
+Its exit code is then nono's. If nono cannot be run, the exit code is 8. The environment
+is passed on with these changes:
+
+- `CLAUDE_CONFIG_DIR` is set to `$HOME/.claude`.
+- `CLAUDE_CODE_OAUTH_TOKEN` and `ANTHROPIC_API_KEY` are removed. The final product talks
+  to Bedrock only; these belong to other ways of signing in.
+- With profile `agent`, when `HERDR_ENV` is `1`, `HERDR_AGENT` is set to `claude`, so
+  herdr knows what runs in the pane. herdr's own Claude hook is not used: it needs
+  herdr's control socket, which an agent must never reach.
+
+No proxy variables are set; nono supplies them from the profile.
+
+With `--dry-run` the checks are done and the start is printed as canonical JSON, exit 0:
+
+```json
+{
+  "command": ["/opt/homebrew/bin/nono", "run", "..."],
+  "environment": { "CLAUDE_CONFIG_DIR": "/Users/dev/.claude" }
+}
+```
+
+`environment` holds the variables that are set, not the ones removed.

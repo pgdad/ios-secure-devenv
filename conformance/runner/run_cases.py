@@ -22,10 +22,40 @@ failures = []
 ran = 0
 
 
-def run(args, cwd):
-    # HOME is the case's own folder, and a case's fake tart comes first on PATH
-    env = dict(os.environ, HOME=os.path.join(cwd, "home"), PATH=os.path.join(cwd, "bin") + os.pathsep + os.environ["PATH"])
-    return subprocess.run([BIN, *args], cwd=cwd, capture_output=True, timeout=30, env=env)
+def run(args, tmp, cwd=None, extra_env=None):
+    # HOME is the case's own folder, and a case's fake tart or nono comes first on PATH
+    env = dict(os.environ, HOME=os.path.join(tmp, "home"), PATH=os.path.join(tmp, "bin") + os.pathsep + os.environ["PATH"])
+    for name in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY", "HERDR_ENV", "HERDR_AGENT", "CLAUDE_CONFIG_DIR"):
+        env.pop(name, None)
+    for name, value in (extra_env or {}).items():
+        if value is None:
+            env.pop(name, None)
+        else:
+            env[name] = value.replace("$TMP", tmp)
+    return subprocess.run([BIN, *args], cwd=os.path.join(tmp, cwd or ""), capture_output=True, timeout=30, env=env)
+
+
+FAKE_NONO = """#!/bin/sh
+# Fake nono: records its arguments, working folder and the variables devfence run touches.
+d=$(dirname "$0")
+for a in "$@"; do printf '%s\\n' "$a" >> "$d/calls"; done
+printf -- '--end--\\n' >> "$d/calls"
+{
+  printf 'cwd=%s\\n' "$(pwd -P)"
+  for n in CLAUDE_CONFIG_DIR HERDR_AGENT CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY KEPT; do
+    eval "v=\\${$n-<unset>}"; printf '%s=%s\\n' "$n" "$v"
+  done
+} > "$d/seen"
+exit "$(cat "$d/run.exit")"
+"""
+
+
+def fake_nono(tmp, spec):
+    folder = pathlib.Path(tmp, "bin")
+    folder.mkdir()
+    (folder / "run.exit").write_text(str(spec.get("exit", 0)))
+    (folder / "nono").write_text(FAKE_NONO)
+    (folder / "nono").chmod(0o755)
 
 
 FAKE_TART = """#!/bin/sh
@@ -117,12 +147,22 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
             pathlib.Path(tmp, name).mkdir(parents=True, exist_ok=True)
         if "tart" in case:
             fake_tart(tmp, case["tart"])
-        args = case["args"]
+        if "nono" in case:
+            fake_nono(tmp, case["nono"])
+        for name, mode in case.get("modes", {}).items():
+            pathlib.Path(tmp, name).chmod(int(mode, 8))
+        args = [a.replace("$TMP", tmp) for a in case["args"]]
         if args[:1] == ["policy"] and "--format" not in args:
             args = args[:2] + ["--format", "json"] + args[2:]
         stdout = case["expect"].get("stdout")
-        check(f"cli/{case['id']}", run(args, tmp), case["expect"], stdout.replace("$TMP", tmp).encode() if stdout is not None else None)
-        if "tart" in case:
+        check(f"cli/{case['id']}", run(args, tmp, case.get("cwd"), case.get("env")), case["expect"], stdout.replace("$TMP", tmp).encode() if stdout is not None else None)
+        if "seen" in case["expect"]:
+            seen_file = pathlib.Path(tmp, "bin", "seen")
+            seen = dict(line.split("=", 1) for line in seen_file.read_text().splitlines()) if seen_file.exists() else {}
+            wanted = {k: v.replace("$TMP", tmp) for k, v in case["expect"]["seen"].items()}
+            if seen != wanted:
+                failures.append(f"cli/{case['id']}: nono saw {seen}, expected {wanted}")
+        if "tart" in case or "nono" in case:
             wanted = [[a.replace("$TMP", tmp) for a in call] for call in case["expect"].get("calls", [])]
             if tart_calls(tmp) != wanted:
                 failures.append(f"cli/{case['id']}: tart was run as {tart_calls(tmp)}, expected {wanted}")

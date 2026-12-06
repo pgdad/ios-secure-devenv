@@ -1,0 +1,19 @@
+id: run-test-profile
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --profile, test, --, xcodebuild, test]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+nono: {}
+expect:
+  exit: 0
+  calls:
+  - [run, -s, --profile, $TMP/profiles/nono-test.json, --allow-cwd, --, xcodebuild, test]
+  seen: {cwd: $TMP/home/work/app, CLAUDE_CONFIG_DIR: $TMP/home/.claude, HERDR_AGENT: <unset>, CLAUDE_CODE_OAUTH_TOKEN: <unset>,
+    ANTHROPIC_API_KEY: <unset>, KEPT: <unset>}

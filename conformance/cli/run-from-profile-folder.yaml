@@ -1,0 +1,14 @@
+id: run-from-profile-folder
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --, claude]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: profiles
+nono: {}
+expect: {exit: 8}

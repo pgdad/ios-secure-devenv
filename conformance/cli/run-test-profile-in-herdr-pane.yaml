@@ -1,0 +1,21 @@
+id: run-test-profile-in-herdr-pane
+feature: run
+note: HERDR_AGENT is only set for the agent profile.
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --profile, test, --, xcodebuild]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+env: {HERDR_ENV: '1'}
+nono: {}
+expect:
+  exit: 0
+  calls:
+  - [run, -s, --profile, $TMP/profiles/nono-test.json, --allow-cwd, --, xcodebuild]
+  seen: {cwd: $TMP/home/work/app, CLAUDE_CONFIG_DIR: $TMP/home/.claude, HERDR_AGENT: <unset>, CLAUDE_CODE_OAUTH_TOKEN: <unset>,
+    ANTHROPIC_API_KEY: <unset>, KEPT: <unset>}

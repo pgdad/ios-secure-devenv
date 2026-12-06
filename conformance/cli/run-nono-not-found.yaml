@@ -1,0 +1,13 @@
+id: run-nono-not-found
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, $TMP/bin/no-such-nono, --, claude]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+expect: {exit: 8}

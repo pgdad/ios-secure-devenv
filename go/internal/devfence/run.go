@@ -1,0 +1,137 @@
+package devfence
+
+// The guest launcher, as in spec/run.md.
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+)
+
+const (
+	exitRun    = 8
+	sharesRoot = "/Volumes/My Shared Files"
+)
+
+const runUsage = `usage:
+  devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run] -- <command> [<argument>...]
+`
+
+type runOptions struct {
+	profile, profileDir, nono string
+	dryRun                    bool
+	command                   []string
+}
+
+func parseRunArgs(args []string) (*runOptions, error) {
+	r := &runOptions{profile: "agent", profileDir: "/Library/DevFence/profiles", nono: "/opt/homebrew/bin/nono"}
+	values := map[string]*string{"--profile": &r.profile, "--profile-dir": &r.profileDir, "--nono": &r.nono}
+	given := map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--":
+			r.command = args[i+1:]
+			if len(r.command) == 0 {
+				return nil, errors.New("a command is needed after --")
+			}
+			if r.profile != "agent" && r.profile != "test" {
+				return nil, errors.New("--profile must be agent or test")
+			}
+			if r.profileDir == "" || r.nono == "" {
+				return nil, errors.New("--profile-dir and --nono need a value")
+			}
+			return r, nil
+		case a == "--dry-run":
+			r.dryRun = true
+		case values[a] != nil:
+			if i+1 >= len(args) {
+				return nil, fmt.Errorf("%s needs a value", a)
+			}
+			if given[a] {
+				return nil, fmt.Errorf("%s given twice", a)
+			}
+			given[a] = true
+			i++
+			*values[a] = args[i]
+		default:
+			return nil, fmt.Errorf("unexpected %s before --", a)
+		}
+	}
+	return nil, errors.New("a command is needed after --")
+}
+
+// projectFolder reports whether the working folder may be made writable.
+func projectFolder(home string) bool {
+	cwd, err := os.Getwd()
+	if err == nil {
+		cwd, err = filepath.EvalSymlinks(cwd)
+	}
+	if err != nil {
+		return false
+	}
+	if work, err := filepath.EvalSymlinks(filepath.Join(home, "work")); err == nil && (cwd == work || strings.HasPrefix(cwd, work+"/")) {
+		return true
+	}
+	// a share or below one: /Volumes/My Shared Files/<share>[/...]
+	rest, below := strings.CutPrefix(cwd, sharesRoot+"/")
+	return below && rest != ""
+}
+
+func runMain(args []string, stdout, stderr io.Writer) int {
+	r, err := parseRunArgs(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "devfence: %v\n%s", err, runUsage)
+		return exitUsage
+	}
+	fail := func(message string) int {
+		fmt.Fprintf(stderr, "devfence: %s\n", message)
+		return exitRun
+	}
+	home := os.Getenv("HOME")
+	if home == "" {
+		return fail("HOME is not set")
+	}
+	if !projectFolder(home) {
+		return fail("run from inside ~/work or a VM share")
+	}
+	profile := filepath.Join(r.profileDir, "nono-"+r.profile+".json")
+	if info, err := os.Stat(profile); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
+		return fail("profile " + profile + " is missing or writable by group or others")
+	}
+	command := []string{r.nono, "run"}
+	if r.profile == "test" {
+		command = append(command, "-s", "--profile", profile, "--allow-cwd", "--")
+	} else {
+		command = append(command, "--profile", profile, "--allow-cwd", "--audit-integrity", "--")
+	}
+	command = append(command, r.command...)
+	set := map[string]any{"CLAUDE_CONFIG_DIR": home + "/.claude"}
+	if r.profile == "agent" && os.Getenv("HERDR_ENV") == "1" {
+		set["HERDR_AGENT"] = "claude"
+	}
+	if r.dryRun {
+		io.WriteString(stdout, canonicalJSON(map[string]any{"command": strList(command), "environment": set}))
+		return exitOK
+	}
+	var env []string
+	for _, entry := range os.Environ() {
+		name, _, _ := strings.Cut(entry, "=")
+		if _, replaced := set[name]; !replaced && name != "CLAUDE_CODE_OAUTH_TOKEN" && name != "ANTHROPIC_API_KEY" {
+			env = append(env, entry)
+		}
+	}
+	for _, name := range sortedKeys(set) {
+		env = append(env, name+"="+set[name].(string))
+	}
+	program, err := exec.LookPath(r.nono)
+	if err == nil {
+		err = syscall.Exec(program, command, env)
+	}
+	return fail(fmt.Sprintf("cannot run %s: %v", r.nono, err))
+}

@@ -1,0 +1,15 @@
+id: run-work-lookalike
+feature: run
+note: ~/workshop only shares a prefix with ~/work.
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --, claude]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app, home/workshop]
+cwd: home/workshop
+nono: {}
+expect: {exit: 8}

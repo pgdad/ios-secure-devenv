@@ -25,3 +25,7 @@ features:
     spec: [vm.md, render.md, cli.md]
     rust: done
     go: done
+  - id: run
+    spec: [run.md, cli.md]
+    rust: done
+    go: done

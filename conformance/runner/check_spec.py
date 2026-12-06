@@ -77,8 +77,8 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
     where = f"conformance/cli/{path.name}"
     case = yaml.safe_load(path.read_text())
     count += 1
-    if set(case) - {"id", "feature", "note", "args", "files", "expect", "tart", "dirs"}:
-        bad(where, f"unknown keys {sorted(set(case) - {'id', 'feature', 'note', 'args', 'files', 'expect', 'tart', 'dirs'})}")
+    if set(case) - {"id", "feature", "note", "args", "files", "expect", "tart", "dirs", "nono", "modes", "cwd", "env"}:
+        bad(where, f"unknown keys {sorted(set(case) - {'id', 'feature', 'note', 'args', 'files', 'expect', 'tart', 'dirs', 'nono', 'modes', 'cwd', 'env'})}")
     if case.get("id") != path.stem:
         bad(where, "id must equal the file name")
     if case.get("id") in seen:
@@ -104,10 +104,10 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
             content = examples[content["$example"]]
         files[name] = content
     expect = case.get("expect") or {}
-    if set(expect) - {"exit", "diagnostics", "stdout", "calls"} or not isinstance(expect.get("exit"), int):
+    if set(expect) - {"exit", "diagnostics", "stdout", "calls", "seen"} or not isinstance(expect.get("exit"), int):
         bad(where, "expect needs exit, and may have diagnostics and stdout")
         continue
-    if expect["exit"] in (2, 5, 6, 7) or args[0] == "version" or (args[0] == "vm" and "diagnostics" not in expect):
+    if expect["exit"] in (2, 5, 6, 7, 8) or args[0] == "version" or (args[0] in ("vm", "run") and "diagnostics" not in expect):
         if "diagnostics" in expect:
             bad(where, "usage, I/O and version cases have no diagnostics")
         continue

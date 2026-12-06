@@ -1,0 +1,20 @@
+id: run-agent
+feature: run
+note: The agent profile, from a project folder. Arguments reach the command unchanged.
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --, claude, --model, x y]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+nono: {}
+expect:
+  exit: 0
+  calls:
+  - [run, --profile, $TMP/profiles/nono-agent.json, --allow-cwd, --audit-integrity, --, claude, --model, x y]
+  seen: {cwd: $TMP/home/work/app, CLAUDE_CONFIG_DIR: $TMP/home/.claude, HERDR_AGENT: <unset>, CLAUDE_CODE_OAUTH_TOKEN: <unset>,
+    ANTHROPIC_API_KEY: <unset>, KEPT: <unset>}

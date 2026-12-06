@@ -1,0 +1,8 @@
+id: run-profile-is-a-folder
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --, claude]
+files: {}
+dirs: [home/work/app, profiles/nono-agent.json]
+cwd: home/work/app
+nono: {}
+expect: {exit: 8}
