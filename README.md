@@ -38,7 +38,7 @@ API key.
 
 ## Requirements
 
-An Apple silicon Mac with Tart, Softnet, tinyproxy, `jq`, `just` and Xcode. See step 1 of
+A Mac with an M4 or newer chip, with Tart, Softnet, tinyproxy, `jq`, `just` and Xcode. See step 1 of
 the plan; `host-admin-steps.sh` holds the steps that need a password.
 
 ## Use (development phase)

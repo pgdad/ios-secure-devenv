@@ -4,7 +4,7 @@ Dec 4, 2026 · @Esa Laine
 
 ## Summary
 
-The recommended build runs Claude Code and herdr inside a Tart macOS VM whose only network path is a host-side gateway that chains to the identity proxy, with nono confining every agent process inside the VM. Everything in it works on M2 and later Macs with macOS 15 or later, and the custom glue, a policy compiler and egress gateway called `devfence`, is written in both Rust and Go against one shared conformance suite.
+The recommended build runs Claude Code and herdr inside a Tart macOS VM whose only network path is a host-side gateway that chains to the identity proxy, with nono confining every agent process inside the VM. Everything in it works on M4 and later Macs with macOS 15 or later, and the custom glue, a policy compiler and egress gateway called `devfence`, is written in both Rust and Go against one shared conformance suite.
 
 - **Network.** Four walls: Softnet default-deny on the VM, the host gateway (only reachable address, holds the proxy credential, adds per-host direct egress exceptions), nono's domain allow-list in the guest, and the identity proxy itself. A host pf anchor is a fifth, best-effort wall.
 - **Files.** VM shares give read-only or read-write at folder level; nono rules inside the guest go down to single files, including denying one secret file inside a writable folder.
@@ -32,7 +32,7 @@ The environment has to satisfy eight requirements taken from the original ask, p
 | R5 | nono for access restrictions, other open source welcome | nono is the per-process layer; Claude Code's own sandbox and managed settings are defence in depth |
 | R6 | A macOS VM ties it together | One macOS guest per developer workspace on Apple Virtualization framework |
 | R7 | Custom tooling in both Rust and Go, one repo, identical features | One GitHub monorepo, shared JSON Schema and conformance tests that both binaries must pass |
-| R8 | Runs on MacBook M5, and on M2 and later | Only Virtualization framework features available on M2 with macOS 15 or later are required; M3+ extras are optional |
+| R8 | Runs on MacBook M5; M4 is the minimum | Only Virtualization framework features available on M4 with macOS 15 or later are required. M1, M2 and M3 Macs are not supported |
 
 Assumptions, to be checked by Esa:
 
@@ -71,7 +71,7 @@ Both preferred tools fit: nono can chain all agent traffic to an upstream corpor
 ### Platform limits that shape the design
 
 - Apple's macOS licence allows two extra macOS instances per Mac for development and testing, and macOS enforces it, so each Mac runs at most two dev VMs ([Eclectic Light](https://eclecticlight.co/2026/04/29/virtualisation-on-apple-silicon-macs-is-different/)).
-- macOS guests cannot run nested VMs on any Mac, and nested virtualization (Linux guests only) needs M3 or later, so nothing in the design may depend on it ([Apple forums](https://developer.apple.com/forums/thread/845455)).
+- macOS guests cannot run nested VMs on any Mac, and nested virtualization works for Linux guests only, so nothing in the design may depend on it ([Apple forums](https://developer.apple.com/forums/thread/845455)).
 - `sandbox-exec` is marked deprecated in its man page but still underpins Claude Code, Codex, Bazel and Chromium; behaviour on the newest macOS release must be tested in Phase 1.
 
 ## Architecture
@@ -296,7 +296,7 @@ Building, unit testing and Simulator runs work inside a macOS guest; deploying t
 
 Device testing flow: the agent builds in the VM into a read-write share, the developer reviews, then on the host runs `xcrun devicectl device install app --device <udid> <path>.app` against the built app. This keeps the USB-attached phone, the Apple Account with device rights and any distribution profile outside the sandboxed agent.
 
-Xcode itself is installed in the image build from an internal mirror of the `.xip` (or a pinned Tart `-xcode` image mirrored into the bank's registry), never downloaded by the agent. Hosts and guests on macOS 15 or later work on M2 and newer; the plan relies on nothing that needs M3 or later.
+Xcode itself is installed in the image build from an internal mirror of the `.xip` (or a pinned Tart `-xcode` image mirrored into the bank's registry), never downloaded by the agent. Hosts are M4 or newer with macOS 15 or later; the plan relies on nothing that needs a newer chip.
 
 ## Claude Code via Bedrock through the identity proxy
 
@@ -386,9 +386,9 @@ Six phases, each closed by an exit check rather than a date; Phase 1 proves the 
 | Phase | Work | Exit check |
 | --- | --- | --- |
 | 0. Approvals | Legal review of Tart and Softnet (FSL, OpenAI ownership), nono and herdr (Apache-2.0); security review of this design; identity proxy details (auth type, CA, allow-list process); Bedrock access and model ids; internal mirrors for Homebrew, Xcode, Claude Code, nono, herdr | Written sign-off; mirror URLs and proxy details known |
-| 1. Manual prototype | Follow the setup instructions below on one M5 and one M2 Mac, with a stand-in gateway; run a sample iOS app build, Simulator tests and a host-side device install | Every check in step 8 of the instructions passes on both Macs |
+| 1. Manual prototype | Follow the setup instructions below on one M5 and one M4 Mac (the minimum supported), with a stand-in gateway; run a sample iOS app build, Simulator tests and a host-side device install | Every check in step 8 of the instructions passes on both Macs |
 | 2. Spec and policy compiler | Write `spec/policy.schema.json`, `cli.md`, conformance cases; implement `policy validate` and `policy render` in Rust and Go side by side | Both binaries pass all render and CLI cases; differential fuzzing finds no disagreement |
-| 3. Gateway and VM control | Implement `gw`, `vm`, `run`, `doctor` in both languages; pf anchor; Kerberos or mTLS upstream auth | Gateway conformance passes in both; `devfence doctor` green on M2 and M5 |
+| 3. Gateway and VM control | Implement `gw`, `vm`, `run`, `doctor` in both languages; pf anchor; Kerberos or mTLS upstream auth | Gateway conformance passes in both; `devfence doctor` green on M4 and M5 |
 | 4. Image and packaging | Packer template for the guest image (Xcode, Claude Code, nono, herdr, managed settings, CA, non-admin dev user); signed policies; MDM package for the host; logs to the SIEM | Fresh Mac goes from MDM enrolment to a working workspace with one command |
 | 5. Pilot and red team | One iOS team uses it daily; security runs prompt-injection exfiltration tests (paste sites, personal GitHub, DNS tunnelling, reading secrets, editing policy) | No successful exfiltration; developer friction issues triaged |
 | 6. Rollout | Wider teams; version pinning and monthly image rebuilds; pick Rust or Go as the shipped binary, or keep both | Ops runbook and owner in place |
@@ -458,7 +458,7 @@ The development Mac (M5 Max, macOS 27.2.1) has Tart 2.42.0, Softnet 0.26.0 (SUID
 
 Done on this Mac: the `ios-dev` guest (6 CPUs, 16 GB, 150 GB) with Xcode 27.2, nono 0.83.0, herdr and Claude Code 2.1.337; Softnet default-deny with the stand-in gateway; subscription token sign-in under nono; the step 8 network and file checks; a sandboxed build and Simulator tests of a sample app; the host pf anchor; herdr panes through `claude-safe`.
 
-Still open in Phase 1: the unsandboxed-agent detection above, a device install from the host, and the whole run on an M2 Mac.
+Still open in Phase 1: the unsandboxed-agent detection above, a device install from the host, and the whole run on an M4 Mac, the minimum supported model.
 
 Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `devfence gw`, and both implementations pass. It tunnels `CONNECT` and forwards plain HTTP requests (system OCSP checks on port 80), and gets a Kerberos or keychain credential for the identity proxy from a helper program (`gateway/helpers`; the Kerberos helper is untested against a real KDC). It speaks TLS to an `https://` identity proxy and offers a client certificate for auth type `mtls`, from PEM files; a key that stays in the keychain is not supported yet. Policies carry a detached Ed25519 signature (`<policy>.sig`, format in `spec/policy.md`, made by `tools/sign-policy.sh`) that every command verifies against `--trusted-keys`; rollback to an older signed policy is not detected. `devfence vm up|status|down` (`spec/vm.md`) starts the Tart VM in the foreground with the policy's isolation arguments and shares; creating the VM from an image and loading the pf anchor are not part of it yet. Still to come: `run` and `doctor`. `DEVFENCE_GW=go just up` (or `rust`) runs it in place of tinyproxy.
 
@@ -466,7 +466,7 @@ Phase 3 has started with the gateway: `spec/gw.md` and `conformance/gw` define `
 
 These eight steps build the full stack by hand on one Mac, so the design can be proven before `devfence` exists; later `devfence vm up` and the guest image replace steps 2 to 7. Host names, IPs and versions are placeholders; flags were checked against each tool's docs on 4 Dec 2026, and file layouts marked "check" must be validated with the tool itself.
 
-**1. Host prerequisites (MacBook M2 or later, macOS 15 or later).** Install Tart and Softnet from the bank's Homebrew mirror, then give Softnet the privilege it needs, as its README describes (SUID root or passwordless sudo; it drops privileges after start).
+**1. Host prerequisites (MacBook M4 or later, macOS 15 or later).** Install Tart and Softnet from the bank's Homebrew mirror, then give Softnet the privilege it needs, as its README describes (SUID root or passwordless sudo; it drops privileges after start).
 
 ```bash
 brew install cirruslabs/cli/tart cirruslabs/cli/softnet
@@ -597,7 +597,7 @@ Tested 5 Dec 2026 (herdr 0.9.5): a pane running `claude-safe` is listed as agent
 
 herdr's `[terminal] default_shell` takes only an executable path, so if every pane must be sandboxed, point it at a root-owned wrapper that runs `nono run --profile bank-claude -- /bin/zsh`. Such a pane cannot then start `claude-safe` or `devfence-test`, because sandboxes do not nest.
 
-**8. Verify.** Run these as `dev` inside the guest; each line states the expected result. Phase 1 is done when all pass on both the M2 and the M5.
+**8. Verify.** Run these as `dev` inside the guest; each line states the expected result. Phase 1 is done when all pass on both the M4 and the M5.
 
 ```bash
 curl -sS --max-time 5 --noproxy '*' https://example.com          # fails: no direct route
