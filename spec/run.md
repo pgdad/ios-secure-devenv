@@ -12,6 +12,8 @@ a folder that is safe to make writable, and without credentials of another provi
 
 ```text
 devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run]
+             [--policy <file> (--trusted-keys <file> | --no-verify-signature)
+              [--min-serials <file>] [--policy-dir <dir>] [--now <YYYY-MM-DD>]]
              -- <command> [<argument>...]
 ```
 
@@ -21,8 +23,24 @@ devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--
   The files are `nono-agent.json` and `nono-test.json`, the output of `policy render`.
 - `--nono` is the nono program, default `/opt/homebrew/bin/nono`. A value without a slash
   is looked up on `PATH`.
+- `--policy` is the installed policy that the profiles were rendered from. With it the
+  launcher starts nothing unless that policy still passes and the profile is its
+  rendering (see Policy check). The final product's launchers give it; without it the
+  launcher trusts the profile file as it is.
+- `--trusted-keys`, `--no-verify-signature`, `--min-serials`, `--policy-dir` and `--now`
+  mean what they mean for `policy validate` (`cli.md`). They are usage errors without
+  `--policy`; with it, exactly one of `--trusted-keys` and `--no-verify-signature` is
+  needed.
 - Everything after `--` is the command; it is needed. Anything else before `--`, a flag
   given twice, or a missing value is a usage error, exit 2.
+
+## Policy check
+
+With `--policy`, before the checks below, the policy is evaluated as by `policy
+validate` with the same flags: its signature, its serial against the serial record
+(`policy.md`, Rollback) and its content, and the same for its baseline. Diagnostics go to
+stderr as text, and the exit codes are the same (3, 4, 5). Nothing is started with a
+policy that is invalid, unsigned or older than the record.
 
 ## Checks
 
@@ -36,6 +54,10 @@ Exit code 8 means a check failed; a message on stderr says which. In this order:
    is not allowed.
 3. **Profile.** The profile file must exist, be a regular file, and not be writable by
    group or others.
+4. **Profile is the policy's.** Only with `--policy`: `HOME` must be a value that
+   `--guest-home` would accept (`cli.md`), and the profile file must equal, byte for
+   byte, what `policy render --target nono-agent` (or `nono-test`) prints for the policy
+   with `--guest-home $HOME`.
 
 ## Start
 

@@ -1,0 +1,17 @@
+id: run-usage-serials-without-policy
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --min-serials, $TMP/state/serials, --, claude]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+  state/serials: {$raw: 'p 7
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+nono: {}
+expect: {exit: 2}

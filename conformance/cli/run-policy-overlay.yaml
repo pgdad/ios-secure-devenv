@@ -1,0 +1,51 @@
+id: run-policy-overlay
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --policy, $TMP/policies/p.yaml, --trusted-keys, $TMP/keys/trusted,
+  --now, '2026-12-05', --min-serials, $TMP/state/serials, --, claude]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production, serial: 7, extends: [base]}
+
+      '}
+  policies/p.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: rTqajlMQFd9iMPGnPGISbGBFw/Z8JvreeHEbSuDfM9gv9focCHYa9/UU+rBBZjq79te8Pa97p4Y0wMBbU2ibDQ==
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+  policies/base.yaml: {$raw: "apiVersion: devfence/v1\nkind: Policy\nmetadata: {name: base, environment: production,\
+      \ serial: 3}\negress:\n  viaProxy: [{host: github.example-company.com}]\n"}
+  policies/base.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: hFh+FLuAO590AYpDduGYzOr+UXDm9vw05yM1YuFhmMG4moIKsGAZZ8C7H+o5pKNdyhZ7P5ahJmJTnsZW3zT4Bw==
+
+      '}
+  state/serials: {$raw: 'base 3
+
+      p 7
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+install:
+  policy: policies/p.yaml
+  targets: [agent, test]
+nono: {}
+expect:
+  exit: 0
+  calls:
+  - [run, --profile, $TMP/profiles/nono-agent.json, --allow-cwd, --audit-integrity, --, claude]
+  seen: {cwd: $TMP/home/work/app, CLAUDE_CONFIG_DIR: $TMP/home/.claude, HERDR_AGENT: <unset>, CLAUDE_CODE_OAUTH_TOKEN: <unset>,
+    ANTHROPIC_API_KEY: <unset>, KEPT: <unset>}

@@ -1,0 +1,21 @@
+id: run-policy-checked-before-the-folder
+feature: run
+note: The policy is evaluated before the checks.
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --policy, $TMP/policies/p.yaml, --no-verify-signature, --now,
+  '2026-12-05', --, claude]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 7}
+    unknownSection: {}
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home
+nono: {}
+expect: {exit: 3}

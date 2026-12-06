@@ -36,7 +36,7 @@ Host names for the final product are placeholders.
 | Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
 | Gateway | Allow-list proxy on the host, the only address the VM can reach | `devfence gw` |
 | nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. Both are rendered in the guest from the policy: `spec/examples/dev-baseline.yaml` in development, the signed company policy in the final product | `guest/configure-dev.sh`, `guest/final/install.sh` |
-| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run` | `guest/dev/`, `guest/final/` |
+| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run --policy`, which checks the installed policy's signature and serial and the profile at every start | `guest/dev/`, `guest/final/` |
 | Managed settings | Provider lock, permission deny rules, managed hooks only, and a hook that runs `devfence guard` so Claude Code refuses to work outside the sandbox; rendered from the policy | `guest/configure-dev.sh`, `guest/final/install.sh` |
 
 ## Development and final variants

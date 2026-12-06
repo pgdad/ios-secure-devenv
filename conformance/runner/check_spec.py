@@ -77,8 +77,8 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
     where = f"conformance/cli/{path.name}"
     case = yaml.safe_load(path.read_text())
     count += 1
-    if set(case) - {"id", "feature", "note", "args", "files", "expect", "tart", "dirs", "nono", "modes", "cwd", "env", "doctor", "ps"}:
-        bad(where, f"unknown keys {sorted(set(case) - {'id', 'feature', 'note', 'args', 'files', 'expect', 'tart', 'dirs', 'nono', 'modes', 'cwd', 'env', 'doctor', 'ps'})}")
+    if set(case) - {"id", "feature", "note", "args", "files", "expect", "tart", "dirs", "nono", "modes", "cwd", "env", "doctor", "ps", "install"}:
+        bad(where, f"unknown keys {sorted(set(case) - {'id', 'feature', 'note', 'args', 'files', 'expect', 'tart', 'dirs', 'nono', 'modes', 'cwd', 'env', 'doctor', 'ps', 'install'})}")
     if case.get("id") != path.stem:
         bad(where, "id must equal the file name")
     if case.get("id") in seen:

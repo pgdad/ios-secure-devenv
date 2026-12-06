@@ -1,0 +1,24 @@
+id: run-policy-test-profile
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --policy, $TMP/policies/p.yaml, --no-verify-signature, --now,
+  '2026-12-05', --profile, test, --, xcodebuild]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 7}
+    filesystem:
+      rules:
+      - {path: ~/work/app, kind: dir, access: rw}
+dirs: [home/work/app]
+cwd: home/work/app
+install:
+  policy: policies/p.yaml
+  targets: [agent, test]
+nono: {}
+expect:
+  exit: 0
+  calls:
+  - [run, -s, --profile, $TMP/profiles/nono-test.json, --allow-cwd, --, xcodebuild]
+  seen: {cwd: $TMP/home/work/app, CLAUDE_CONFIG_DIR: $TMP/home/.claude, HERDR_AGENT: <unset>, CLAUDE_CODE_OAUTH_TOKEN: <unset>,
+    ANTHROPIC_API_KEY: <unset>, KEPT: <unset>}

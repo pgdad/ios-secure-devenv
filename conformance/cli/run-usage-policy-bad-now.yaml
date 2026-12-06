@@ -1,0 +1,19 @@
+id: run-usage-policy-bad-now
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --policy, $TMP/policies/p.yaml, --no-verify-signature, --now,
+  today, --, claude]
+files:
+  policies/p.yaml:
+    apiVersion: devfence/v1
+    kind: Policy
+    metadata: {name: p, environment: development, serial: 7}
+    filesystem:
+      rules:
+      - {path: ~/work/app, kind: dir, access: rw}
+dirs: [home/work/app]
+cwd: home/work/app
+install:
+  policy: policies/p.yaml
+  targets: [agent, test]
+nono: {}
+expect: {exit: 2}

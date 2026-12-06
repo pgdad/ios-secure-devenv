@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 )
 
 const (
@@ -19,19 +21,27 @@ const (
 )
 
 const runUsage = `usage:
-  devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run] -- <command> [<argument>...]
+  devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run]
+               [--policy <file> (--trusted-keys <file> | --no-verify-signature) [--min-serials <file>]
+                [--policy-dir <dir>] [--now <YYYY-MM-DD>]]
+               -- <command> [<argument>...]
 `
 
 type runOptions struct {
 	profile, profileDir, nono string
 	dryRun                    bool
 	command                   []string
+	policy                    options // used when --policy is given
+	hasPolicy                 bool
 }
 
 func parseRunArgs(args []string) (*runOptions, error) {
 	r := &runOptions{profile: "agent", profileDir: "/Library/DevFence/profiles", nono: "/opt/homebrew/bin/nono"}
-	values := map[string]*string{"--profile": &r.profile, "--profile-dir": &r.profileDir, "--nono": &r.nono}
 	given := map[string]bool{}
+	r.policy = options{command: "run", format: "text", given: given}
+	o := &r.policy
+	values := map[string]*string{"--profile": &r.profile, "--profile-dir": &r.profileDir, "--nono": &r.nono,
+		"--policy": &o.file, "--trusted-keys": &o.trustedKeys, "--min-serials": &o.minSerials, "--policy-dir": &o.policyDir, "--now": &o.now}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch {
@@ -46,9 +56,33 @@ func parseRunArgs(args []string) (*runOptions, error) {
 			if r.profileDir == "" || r.nono == "" {
 				return nil, errors.New("--profile-dir and --nono need a value")
 			}
+			r.hasPolicy = given["--policy"]
+			if !r.hasPolicy {
+				if o.noVerify || given["--trusted-keys"] || given["--min-serials"] || given["--policy-dir"] || given["--now"] {
+					return nil, errors.New("the policy flags need --policy")
+				}
+				return r, nil
+			}
+			if o.file == "" {
+				return nil, errors.New("--policy needs a value")
+			}
+			if given["--now"] && !validDate(o.now) {
+				return nil, errors.New("--now must be a date, YYYY-MM-DD")
+			}
+			if given["--trusted-keys"] == o.noVerify {
+				return nil, errors.New("exactly one of --trusted-keys and --no-verify-signature is needed")
+			}
+			if !given["--policy-dir"] {
+				o.policyDir = filepath.Dir(o.file)
+			}
+			if !given["--now"] {
+				o.now = time.Now().UTC().Format("2006-01-02")
+			}
 			return r, nil
 		case a == "--dry-run":
 			r.dryRun = true
+		case a == "--no-verify-signature":
+			o.noVerify = true
 		case values[a] != nil:
 			if i+1 >= len(args) {
 				return nil, fmt.Errorf("%s needs a value", a)
@@ -93,6 +127,22 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "devfence: %s\n", message)
 		return exitRun
 	}
+	var eff *effective
+	if r.hasPolicy {
+		c := &checker{}
+		eff, err = c.evaluate(&r.policy)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) || errors.As(err, new(*fs.PathError)) {
+				fmt.Fprintf(stderr, "devfence: cannot read %s\n", r.policy.file)
+				return exitIO
+			}
+			fmt.Fprintf(stderr, "devfence: internal error: %v\n", err)
+			return exitInternal
+		}
+		if code := c.report(stderr, r.policy.format); code != exitOK || eff == nil {
+			return code
+		}
+	}
 	home := os.Getenv("HOME")
 	if home == "" {
 		return fail("HOME is not set")
@@ -103,6 +153,14 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 	profile := filepath.Join(r.profileDir, "nono-"+r.profile+".json")
 	if info, err := os.Stat(profile); err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 {
 		return fail("profile " + profile + " is missing or writable by group or others")
+	}
+	if eff != nil {
+		if !homePattern.MatchString(home) {
+			return fail("HOME is not set to a usable folder")
+		}
+		if data, err := os.ReadFile(profile); err != nil || string(data) != renderNono(eff, r.profile, home) {
+			return fail("profile " + profile + " differs from the policy")
+		}
 	}
 	command := []string{r.nono, "run"}
 	if r.profile == "test" {

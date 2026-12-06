@@ -1,0 +1,8 @@
+#!/bin/zsh
+# /usr/local/bin/devfence-doctor (FINAL product; root-owned, mode 755)
+# The guest self-test against the installed policy, with the signature and the rollback
+# check (spec/doctor.md). Extra arguments go to devfence doctor, for example --sandboxed.
+D=/Library/DevFence
+name=$(/bin/cat $D/policy-name 2>/dev/null) || name=
+[[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "devfence-doctor: $D/policy-name is missing or not a policy name; run the guest install" >&2; exit 1; }
+exec /usr/local/bin/devfence doctor --trusted-keys $D/trusted-keys --min-serials $D/min-serials "$@" "$D/policy/$name.yaml"

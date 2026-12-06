@@ -1,0 +1,35 @@
+id: run-policy-record-invalid
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --policy, $TMP/policies/p.yaml, --trusted-keys, $TMP/keys/trusted,
+  --now, '2026-12-05', --min-serials, $TMP/state/serials, --, claude]
+files:
+  policies/p.yaml: {$raw: 'apiVersion: devfence/v1
+
+      kind: Policy
+
+      metadata: {name: p, environment: production, serial: 7}
+
+      '}
+  policies/p.yaml.sig: {$raw: 'devfence-signature-v1
+
+      key: test-key-a
+
+      signature: wcrz9BywxipKu5ZK4CJkaE6K31/4h9MWUpPrhdZkm1srpq+N5lWVJdFMjDYhGpxdUgY8MIbeUCAYhAmMea86DA==
+
+      '}
+  keys/trusted: {$raw: '# Trusted keys for the conformance cases. test-key-b is deliberately not here.
+
+
+      test-key-a aWNVoHI1krRCho9X9MSflf181pz/yXlQEeGFbUdwCBc=
+
+      '}
+  state/serials: {$raw: 'p seven
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+install:
+  policy: policies/p.yaml
+  targets: [agent, test]
+nono: {}
+expect: {exit: 4}

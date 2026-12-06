@@ -214,7 +214,8 @@ policy and of its baseline replace the recorded ones where they are higher (a se
 is not recorded), every other entry is kept, and the file is written anew with one line
 per entry, sorted by name, replacing the old file in one step. If it cannot be written,
 the exit code is 5. With any error nothing is written. Install scripts run it as root;
-nothing else writes the record.
+nothing else writes the record. In the guest the launchers give the record to
+`devfence run --policy` at every start (`run.md`).
 
 A rollback is only noticed on a Mac that has accepted the newer policy, and only by the
 commands that are given `--min-serials`. Removing the record removes the protection, so

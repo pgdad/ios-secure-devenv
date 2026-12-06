@@ -105,18 +105,25 @@ class FakeGateway:
 INSTALL = {"agent": ("nono-agent", "profiles/nono-agent.json"), "test": ("nono-test", "profiles/nono-test.json"), "claude": ("claude", "managed/managed-settings.json")}
 
 
-def doctor_setup(tmp, spec, policy):
-    """Starts the fake gateway and installs rendered files, made by the binary under test."""
-    for name in spec.get("install", []):
+def install_rendered(tmp, names, policy):
+    """Installs rendered files, made by the binary under test."""
+    for name in names:
         target, where = INSTALL[name]
-        made = subprocess.run([BIN, "policy", "render", "--target", target, "--guest-home", os.path.join(tmp, "home"), "--no-verify-signature", "--now", "2026-12-05", policy],
+        # a case with a trusted keys file has a signed policy
+        keys = ["--trusted-keys", "keys/trusted"] if os.path.exists(os.path.join(tmp, "keys/trusted")) else ["--no-verify-signature"]
+        made = subprocess.run([BIN, "policy", "render", "--target", target, "--guest-home", os.path.join(tmp, "home"), *keys, "--now", "2026-12-05", policy],
                               cwd=tmp, capture_output=True, timeout=30)
         if made.returncode != 0:
-            raise SystemExit(f"cannot render {target} for a doctor case: {made.stderr.decode()[:300]}")
+            raise SystemExit(f"cannot render {target} for a case: {made.stderr.decode()[:300]}")
         path = pathlib.Path(tmp, where)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(made.stdout)
         path.chmod(0o644)
+
+
+def doctor_setup(tmp, spec, policy):
+    """Starts the fake gateway and installs rendered files."""
+    install_rendered(tmp, spec.get("install", []), policy)
     return FakeGateway(spec)
 
 
@@ -281,6 +288,8 @@ for path in sorted((ROOT / "conformance/cli").glob("*.yaml")):
             fake_nono(tmp, case["nono"])
         if "ps" in case:
             fake_ps(tmp, case["ps"])
+        if "install" in case:   # rendered profiles for a `run --policy` case
+            install_rendered(tmp, case["install"]["targets"], case["install"]["policy"])
         gateway = None
         if "doctor" in case:
             gateway = doctor_setup(tmp, case["doctor"], case["args"][-1])

@@ -1,0 +1,14 @@
+id: run-usage-keys-without-policy
+feature: run
+args: [run, --profile-dir, $TMP/profiles, --nono, nono, --trusted-keys, $TMP/keys/trusted, --, claude]
+files:
+  profiles/nono-agent.json: {$raw: '{}
+
+      '}
+  profiles/nono-test.json: {$raw: '{}
+
+      '}
+dirs: [home/work/app]
+cwd: home/work/app
+nono: {}
+expect: {exit: 2}

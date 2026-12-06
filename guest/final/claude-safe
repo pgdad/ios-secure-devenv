@@ -1,6 +1,12 @@
 #!/bin/zsh
 # /usr/local/bin/claude-safe (FINAL product; root-owned, mode 755)
 # Starts Claude Code under nono with the agent profile rendered from the signed policy.
-# devfence run checks the working folder and the profile and removes credentials of other
-# providers from the environment (spec/run.md). Bedrock only.
-exec /usr/local/bin/devfence run -- /usr/local/bin/claude "$@"
+# devfence run checks the working folder and removes credentials of other providers from
+# the environment. At every start it also checks the installed policy again: its
+# signature, its serial against the record (rollback), and that the profile is what the
+# policy renders (spec/run.md). Bedrock only.
+D=/Library/DevFence
+name=$(/bin/cat $D/policy-name 2>/dev/null) || name=
+[[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "claude-safe: $D/policy-name is missing or not a policy name; run the guest install" >&2; exit 1; }
+exec /usr/local/bin/devfence run --policy "$D/policy/$name.yaml" --trusted-keys $D/trusted-keys \
+  --min-serials $D/min-serials -- /usr/local/bin/claude "$@"

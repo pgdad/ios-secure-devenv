@@ -1,10 +1,15 @@
 #!/bin/zsh
 # /usr/local/bin/devfence-test (FINAL product; root-owned, mode 755)
 # Runs xcodebuild test on the Simulator under the wider test profile rendered from the
-# signed policy. The agent profile cannot do this. Usage: devfence-test <scheme> [simulator name]
+# signed policy. The agent profile cannot do this. The installed policy is checked at
+# every start, as in claude-safe. Usage: devfence-test <scheme> [simulator name]
 set -eu
 scheme=${1:?usage: devfence-test <scheme> [simulator name]}
 sim=${2:-iPhone 17}
-exec /usr/local/bin/devfence run --profile test -- \
+D=/Library/DevFence
+name=$(/bin/cat $D/policy-name 2>/dev/null) || name=
+[[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "devfence-test: $D/policy-name is missing or not a policy name; run the guest install" >&2; exit 1; }
+exec /usr/local/bin/devfence run --profile test --policy "$D/policy/$name.yaml" --trusted-keys $D/trusted-keys \
+  --min-serials $D/min-serials -- \
   xcodebuild -scheme "$scheme" -destination "platform=iOS Simulator,name=$sim" \
   CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS=-disable-sandbox test
