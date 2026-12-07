@@ -47,10 +47,21 @@ class FakeGateway:
         self.tcp.listen(16)
         self.udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.udp.bind(("127.0.0.1", 0))
-        closed = socket.socket()
-        closed.bind(("127.0.0.1", 0))
-        self.closed = "127.0.0.1:%d" % closed.getsockname()[1]   # nothing listens here, TCP or UDP
-        closed.close()
+        # A port where nothing listens, TCP or UDP. The two have separate numbers, so a free
+        # TCP port can be the UDP port of the DNS responder above: both are bound to be sure.
+        while True:
+            closed, closed_udp = socket.socket(), socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            closed.bind(("127.0.0.1", 0))
+            port = closed.getsockname()[1]
+            try:
+                closed_udp.bind(("127.0.0.1", port))
+                break
+            except OSError:
+                continue
+            finally:
+                closed.close()
+                closed_udp.close()
+        self.closed = "127.0.0.1:%d" % port
         self.open = "127.0.0.1:%d" % self.tcp.getsockname()[1]
         self.dns = "127.0.0.1:%d" % self.udp.getsockname()[1]
         threading.Thread(target=self.serve_tcp, daemon=True).start()
