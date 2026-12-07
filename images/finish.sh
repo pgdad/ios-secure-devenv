@@ -7,8 +7,9 @@
 #   3. removes the staging folder, this script included
 # Environment: ADMIN_OLD_PASSWORD (the base image's), ADMIN_NEW_PASSWORD.
 set -euo pipefail
+STAGE="${0:A:h}"   # read here: inside a function $0 is the function's name
 main() {
-  local stage="${0:A:h}" user
+  local stage="$STAGE" user
   user=$(/usr/bin/id -un)
   : "${ADMIN_OLD_PASSWORD:?ADMIN_OLD_PASSWORD is not set}"
   : "${ADMIN_NEW_PASSWORD:?ADMIN_NEW_PASSWORD is not set}"
@@ -18,9 +19,10 @@ main() {
   sudo -n true || { echo "the admin user needs sudo without a password during the build" >&2; exit 1; }
 
   echo "== 1/3 new password for $user"
-  sudo /usr/bin/dscl . -passwd "/Users/$user" "$ADMIN_NEW_PASSWORD"
+  # macOS wants the old password even from root
+  /usr/bin/dscl . -passwd "/Users/$user" "$ADMIN_OLD_PASSWORD" "$ADMIN_NEW_PASSWORD"
   /usr/bin/dscl . -authonly "$user" "$ADMIN_NEW_PASSWORD" || { echo "the new admin password does not work" >&2; exit 1; }
-  if /usr/bin/dscl . -authonly "$user" "$ADMIN_OLD_PASSWORD" 2>/dev/null; then
+  if /usr/bin/dscl . -authonly "$user" "$ADMIN_OLD_PASSWORD" >/dev/null 2>&1; then
     echo "the base image's admin password still works" >&2; exit 1
   fi
 

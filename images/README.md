@@ -83,7 +83,9 @@ is checked.
 ## Status
 
 A test build has been run from the public image `ghcr.io/cirruslabs/macos-tahoe-xcode:27.2`
-with the example `payments-ios-team` policy signed by the test key. Started with
+with the example `payments-ios-team` policy signed by the test key. In the built image the
+base image's admin password is refused, the new one works, automatic sign-in is off, and
+nono and herdr are the pinned programs. Started with
 `devfence vm up` and a gateway, the image passed every `devfence doctor` check except
 `gateway-allows`, which cannot pass with the example's placeholder company hosts; the
 guard hook passed inside `devfence run` and blocked outside it.
