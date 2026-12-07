@@ -1,15 +1,18 @@
 #!/bin/zsh
 # DEVELOPMENT setup. Run on the HOST in a terminal. Tests the pf anchor's block rules for
 # real. In normal use Softnet drops forbidden traffic before pf sees it, so the block
-# rules never match a packet (see `just pf-status`). This test takes Softnet out of the way:
-#   1. starts a scratch VM with Softnet set to allow everything; it gets its own bridge
+# rules never match a packet (see `just pf-status`). Softnet drops all IPv6 too, even when
+# it is told to allow everything. This test takes Softnet out of the way:
+#   1. starts a scratch VM without Softnet, on Tart's shared network; the guest reaches
+#      the internet over IPv4 and the host over IPv4 and IPv6
 #   2. probes from the guest: everything is reachable
 #   3. adds the anchor rules rendered for that bridge to the devfence anchor (sudo)
 #   4. probes again: only the gateway port may be reachable
 #   5. restores the anchor exactly as it was (sudo) and probes once more: reachable again
 #   6. deletes the scratch VM
 # The rules already in the anchor (for a running ios-dev) stay loaded throughout, word for
-# word; a running VM and gateway are not touched.
+# word; a running VM with Softnet and its gateway are not touched. Another VM that runs
+# without Softnet is on the same shared network and loses its network during steps 3 to 5.
 # Usage: zsh tools/pf-block-test.sh [--no-pf] [--image <local VM>]
 #   --no-pf   steps 1, 2 and 6 only; needs no password
 #   --image   the stopped local VM to clone, default ios-dev-final. It must accept SSH for
@@ -62,27 +65,48 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-echo "== 1. scratch VM $VM from $IMAGE, Softnet allowing everything"
+echo "== 1. scratch VM $VM from $IMAGE, without Softnet"
 tart clone "$IMAGE" "$VM" || exit 1
-tart run --no-graphics --net-softnet --net-softnet-allow=0.0.0.0/0 "$VM" > "$work/vm.log" 2>&1 &!
+tart run --no-graphics "$VM" > "$work/vm.log" 2>&1 &!
 ip=
 for i in {1..90}; do ip=$(tart ip "$VM" 2>/dev/null) && [[ -n "$ip" ]] && /usr/bin/nc -z -G 2 "$ip" 22 2>/dev/null && break; sleep 2; done
 [[ -n "$ip" ]] || { echo "the scratch VM did not come up; its log:" >&2; cat "$work/vm.log" >&2; exit 1; }
-read -r iface host_ip vm_net <<< "$(zsh "$ROOT/gateway/bridge.sh" "$VM")"
-[[ -n "${vm_net:-}" ]] || { echo "no bridge holds the VM address $ip" >&2; exit 1; }
+# the bridge whose network holds the guest's address (gateway/bridge.sh finds only Softnet VMs),
+# and the host's IPv6 addresses on it: link-local always, a local prefix (fd..) when vmnet gives one
+iface= host_ip= vm_net= host_ll= host_ula=
+for b in ${=$(/sbin/ifconfig -l)}; do
+  [[ "$b" =~ '^bridge[0-9]{1,4}$' ]] || continue
+  conf=$(/sbin/ifconfig "$b" 2>/dev/null) || continue
+  read -r a m <<< "$(print -r -- "$conf" | /usr/bin/awk '/inet /{print $2, $4; exit}')"
+  [[ -n "${m:-}" ]] || continue
+  read -r h n <<< "$(zsh "$ROOT/host/libexec/bridge-net" --calc "$a" "$m" 2>/dev/null)"
+  [[ -n "${n:-}" ]] || continue
+  /usr/bin/python3 -I -c 'import ipaddress, sys; sys.exit(0 if ipaddress.ip_address(sys.argv[1]) in ipaddress.ip_network(sys.argv[2]) else 1)' "$ip" "$n" || continue
+  iface=$b host_ip=$h vm_net=$n
+  host_ll=$(print -r -- "$conf" | /usr/bin/awk '/inet6 fe80:/{sub(/%.*/, "", $2); print $2; exit}')
+  host_ula=$(print -r -- "$conf" | /usr/bin/awk '/inet6 f[cd]/{print $2; exit}')
+  break
+done
+[[ -n "$vm_net" ]] || { echo "no bridge holds the VM address $ip" >&2; exit 1; }
+[[ -n "$host_ll" ]] || { echo "$iface has no IPv6 address, so the IPv6 rule cannot be tested" >&2; exit 1; }
 echo "   guest $ip on $iface, host $host_ip, network $vm_net"
+echo "   host IPv6 on $iface: $host_ll${host_ula:+ and $host_ula}"
 
 # something to connect to on the host: the gateway port and one other port
 /usr/bin/python3 -I -c '
 import socket, sys, threading, time
-def serve(port):
-    s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((sys.argv[1], port)); s.listen(8)
+def serve(s):
     while True:
         c, _ = s.accept(); c.close()
+def listen(family, address):
+    s = socket.socket(family); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind(address); s.listen(8)
+    threading.Thread(target=serve, args=(s,), daemon=True).start()
 for p in (3128, 3129):
-    threading.Thread(target=serve, args=(p,), daemon=True).start()
+    listen(socket.AF_INET, (sys.argv[1], p))
+# the gateway port over IPv6: must be blocked too, the gateway is reached over IPv4 only
+listen(socket.AF_INET6, (sys.argv[2], 3128, 0, socket.if_nametoindex(sys.argv[3])))
 time.sleep(900)
-' "$host_ip" & listener=$!
+' "$host_ip" "$host_ll" "$iface" & listener=$!
 sleep 1
 
 print -r -- '#!/bin/sh' > "$work/askpass"; print -r -- "echo '$GUEST_PASSWORD'" >> "$work/askpass"; chmod 700 "$work/askpass"
@@ -92,8 +116,9 @@ guest() {
 }
 # prints one line per probe: "<id> open" or "<id> blocked"
 probe() {
-  guest /bin/sh -s "$host_ip" <<'REMOTE'
-host=$1
+  guest /bin/sh -s "$host_ip" "$host_ll" "$host_ula" <<'REMOTE'
+host=$1 ll=$2 ula=$3
+dev=$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')
 t() { id=$1; shift; if "$@" >/dev/null 2>&1; then echo "$id open"; else echo "$id blocked"; fi; }
 t gateway-port   nc -z -G 3 "$host" 3128
 t other-host-port nc -z -G 3 "$host" 3129
@@ -101,9 +126,13 @@ t internet-tcp   nc -z -G 3 1.1.1.1 443
 t internet-ping  ping -c 1 -t 3 1.1.1.1
 t dns-to-host    dig +time=2 +tries=1 "@$host" example.com
 t dns-to-internet dig +time=2 +tries=1 @1.1.1.1 example.com
+t ipv6-host-ping ping6 -c 1 "$ll%$dev"
+t ipv6-host-tcp  nc -6 -z -G 3 "$ll%$dev" 3128
+[ -n "$ula" ] && t ipv6-host-ping-local-prefix ping6 -c 1 "$ula"
 REMOTE
 }
 fail=0
+probes=8; [[ -n "$host_ula" ]] && probes=9
 # judge <label> <results> <expected state of everything but the gateway port>
 judge() {
   local id state
@@ -111,7 +140,7 @@ judge() {
     want=$3; [[ "$id" == gateway-port ]] && want=open
     if [[ "$state" == "$want" ]]; then echo "   ok    $id: $state"; else echo "   WRONG $id: $state, expected $want"; fail=1; fi
   done
-  [[ "$(print -r -- "$2" | grep -c .)" == 6 ]] || { echo "   WRONG: not all probes answered"; fail=1; }
+  [[ "$(print -r -- "$2" | grep -c .)" == $probes ]] || { echo "   WRONG: not all probes answered"; fail=1; }
 }
 
 echo "== 2. probes without pf rules for $iface: everything must be open"
@@ -140,4 +169,4 @@ if ! diff <(sudo /sbin/pfctl -a $ANCHOR -sr 2>/dev/null) "$work/live.rules" >/de
 after=$(probe); judge after "$after" open
 
 if (( fail )); then echo "pf-block-test: FAILED" >&2; exit 1; fi
-echo "pf-block-test: ok (the block rules stop everything but the gateway port)"
+echo "pf-block-test: ok (the block rules stop everything but the gateway port, IPv4 and IPv6)"

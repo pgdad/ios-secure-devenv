@@ -12,7 +12,7 @@ up:
 pf-status:
     sudo zsh gateway/pf-anchor.sh status
 
-# Test the pf block rules with a scratch VM whose Softnet allows everything (sudo; see tools/pf-block-test.sh).
+# Test the pf block rules, IPv4 and IPv6, with a scratch VM that runs without Softnet (sudo; see tools/pf-block-test.sh).
 pf-block-test *args:
     zsh tools/pf-block-test.sh {{args}}
 
