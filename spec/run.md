@@ -13,7 +13,8 @@ a folder that is safe to make writable, and without credentials of another provi
 ```text
 devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run]
              [--policy <file> (--trusted-keys <file> | --no-verify-signature)
-              [--min-serials <file>] [--policy-dir <dir>] [--now <YYYY-MM-DD>]]
+              [--min-serials <file>] [--policy-dir <dir>] [--now <YYYY-MM-DD>]
+              [--managed-settings <file>]]
              -- <command> [<argument>...]
 ```
 
@@ -24,13 +25,16 @@ devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--
 - `--nono` is the nono program, default `/opt/homebrew/bin/nono`. A value without a slash
   is looked up on `PATH`.
 - `--policy` is the installed policy that the profiles were rendered from. With it the
-  launcher starts nothing unless that policy still passes and the profile is its
-  rendering (see Policy check). The final product's launchers give it; without it the
+  launcher starts nothing unless that policy still passes and the profile and the
+  managed settings are its renderings (see Policy check and checks 4 and 5). The final product's launchers give it; without it the
   launcher trusts the profile file as it is.
 - `--trusted-keys`, `--no-verify-signature`, `--min-serials`, `--policy-dir` and `--now`
   mean what they mean for `policy validate` (`cli.md`). They are usage errors without
   `--policy`; with it, exactly one of `--trusted-keys` and `--no-verify-signature` is
   needed.
+- `--managed-settings` is the Claude Code managed settings file, default
+  `/Library/Application Support/ClaudeCode/managed-settings.json`. It needs a value that
+  is not empty, and is a usage error without `--policy`.
 - Everything after `--` is the command; it is needed. Anything else before `--`, a flag
   given twice, or a missing value is a usage error, exit 2.
 
@@ -58,6 +62,11 @@ Exit code 8 means a check failed; a message on stderr says which. In this order:
    `--guest-home` would accept (`cli.md`), and the profile file must equal, byte for
    byte, what `policy render --target nono-agent` (or `nono-test`) prints for the policy
    with `--guest-home $HOME`.
+5. **Managed settings are the policy's.** Only with `--policy`, and only when the policy
+   has `agents.claude`: the managed settings file must exist, be a regular file, not be
+   writable by group or others, and equal, byte for byte, what `policy render --target
+   claude` prints for the policy. This holds for both profiles. The settings carry the
+   provider lock and the guard hook, so an agent is not started with other ones.
 
 ## Start
 

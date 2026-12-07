@@ -146,7 +146,7 @@ fn parse_args(args: &[String]) -> Result<DoctorOptions, String> {
 }
 
 /// Why the file does not match the wanted bytes, if it does not.
-fn mismatch(path: &str, want: &str) -> Option<String> {
+pub(crate) fn mismatch(path: &str, want: &str) -> Option<String> {
     let Some(meta) = std::fs::metadata(path).ok().filter(|m| m.is_file()) else {
         return Some(format!("{path} is missing or not a file"));
     };

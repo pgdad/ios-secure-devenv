@@ -23,24 +23,25 @@ const (
 const runUsage = `usage:
   devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run]
                [--policy <file> (--trusted-keys <file> | --no-verify-signature) [--min-serials <file>]
-                [--policy-dir <dir>] [--now <YYYY-MM-DD>]]
+                [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--managed-settings <file>]]
                -- <command> [<argument>...]
 `
 
 type runOptions struct {
-	profile, profileDir, nono string
-	dryRun                    bool
-	command                   []string
-	policy                    options // used when --policy is given
-	hasPolicy                 bool
+	profile, profileDir, nono, settings string
+	dryRun                              bool
+	command                             []string
+	policy                              options // used when --policy is given
+	hasPolicy                           bool
 }
 
 func parseRunArgs(args []string) (*runOptions, error) {
-	r := &runOptions{profile: "agent", profileDir: "/Library/DevFence/profiles", nono: "/opt/homebrew/bin/nono"}
+	r := &runOptions{profile: "agent", profileDir: "/Library/DevFence/profiles", nono: "/opt/homebrew/bin/nono",
+		settings: "/Library/Application Support/ClaudeCode/managed-settings.json"}
 	given := map[string]bool{}
 	r.policy = options{command: "run", format: "text", given: given}
 	o := &r.policy
-	values := map[string]*string{"--profile": &r.profile, "--profile-dir": &r.profileDir, "--nono": &r.nono,
+	values := map[string]*string{"--profile": &r.profile, "--profile-dir": &r.profileDir, "--nono": &r.nono, "--managed-settings": &r.settings,
 		"--policy": &o.file, "--trusted-keys": &o.trustedKeys, "--min-serials": &o.minSerials, "--policy-dir": &o.policyDir, "--now": &o.now}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -58,13 +59,16 @@ func parseRunArgs(args []string) (*runOptions, error) {
 			}
 			r.hasPolicy = given["--policy"]
 			if !r.hasPolicy {
-				if o.noVerify || given["--trusted-keys"] || given["--min-serials"] || given["--policy-dir"] || given["--now"] {
+				if o.noVerify || given["--trusted-keys"] || given["--min-serials"] || given["--policy-dir"] || given["--now"] || given["--managed-settings"] {
 					return nil, errors.New("the policy flags need --policy")
 				}
 				return r, nil
 			}
 			if o.file == "" {
 				return nil, errors.New("--policy needs a value")
+			}
+			if r.settings == "" {
+				return nil, errors.New("--managed-settings needs a value")
 			}
 			if given["--now"] && !validDate(o.now) {
 				return nil, errors.New("--now must be a date, YYYY-MM-DD")
@@ -160,6 +164,11 @@ func runMain(args []string, stdout, stderr io.Writer) int {
 		}
 		if data, err := os.ReadFile(profile); err != nil || string(data) != renderNono(eff, r.profile, home) {
 			return fail("profile " + profile + " differs from the policy")
+		}
+		if eff.HasClaude {
+			if problem := matches(r.settings, renderClaude(eff)); problem != "" {
+				return fail("managed settings: " + problem)
+			}
 		}
 	}
 	command := []string{r.nono, "run"}

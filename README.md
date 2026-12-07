@@ -124,6 +124,8 @@ flowchart TB
 - **Checked every time, not once.** The host commands, the guest install and the final
   launchers each verify the signature and compare the serial with the record before they
   act. A policy that is unsigned, changed or older than one already accepted stops them.
+  The final launchers also refuse to start when the nono profile or Claude Code's managed
+  settings are not what the policy renders.
 - **Self-test.** `devfence doctor` in the guest compares the installed files with what
   the policy renders and probes the boundary: allowed hosts pass, forbidden hosts are
   refused, and direct connections and DNS are blocked.
@@ -137,7 +139,7 @@ flowchart TB
    the VM with Softnet, loads the pf anchor and starts the gateway.
 2. In the guest, the developer opens a herdr pane and runs `claude-safe` from a project
    folder under `~/work` or a VM share.
-3. `devfence run` checks the folder, the policy and the profile, removes credentials of
+3. `devfence run` checks the folder, the policy, the profile and the managed settings, removes credentials of
    other providers from the environment, and starts Claude Code under nono.
 4. Claude Code reads its managed settings; before every prompt and tool call the guard
    hook confirms that the process is inside the sandbox.
@@ -155,7 +157,7 @@ flowchart TB
 | Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
 | Gateway | Allow-list proxy on the host, the only address the VM can reach | `devfence gw` |
 | nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. Both are rendered in the guest from the policy: `spec/examples/dev-baseline.yaml` in development, the signed company policy in the final product | `guest/configure-dev.sh`, `guest/final/install.sh` |
-| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run --policy`, which checks the installed policy's signature and serial and the profile at every start | `guest/dev/`, `guest/final/` |
+| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run --policy`, which checks the installed policy's signature and serial, the profile and the managed settings at every start | `guest/dev/`, `guest/final/` |
 | Managed settings | Provider lock, permission deny rules, managed hooks only, and a hook that runs `devfence guard` so Claude Code refuses to work outside the sandbox; rendered from the policy | `guest/configure-dev.sh`, `guest/final/install.sh` |
 
 ## Development and final variants

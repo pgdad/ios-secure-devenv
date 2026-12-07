@@ -2,7 +2,7 @@
 
 use crate::cli::{evaluate, report, today, valid_home, Options, Stop, EXIT_INTERNAL, EXIT_IO};
 use crate::policy::{valid_date, Checker};
-use crate::render::render_nono;
+use crate::render::{render_claude, render_nono};
 use crate::value::{canonical_json, object, s, str_list};
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
@@ -18,16 +18,23 @@ const SHARES_ROOT: &str = "/Volumes/My Shared Files/";
 const USAGE: &str = "usage:
   devfence run [--profile agent|test] [--profile-dir <dir>] [--nono <program>] [--dry-run]
                [--policy <file> (--trusted-keys <file> | --no-verify-signature) [--min-serials <file>]
-                [--policy-dir <dir>] [--now <YYYY-MM-DD>]]
+                [--policy-dir <dir>] [--now <YYYY-MM-DD>] [--managed-settings <file>]]
                -- <command> [<argument>...]
 ";
 
-const POLICY_FLAGS: [&str; 4] = ["--trusted-keys", "--min-serials", "--policy-dir", "--now"];
+const POLICY_FLAGS: [&str; 5] = [
+    "--trusted-keys",
+    "--min-serials",
+    "--policy-dir",
+    "--now",
+    "--managed-settings",
+];
 
 struct RunOptions {
     profile: String,
     profile_dir: String,
     nono: String,
+    settings: String,
     dry_run: bool,
     command: Vec<String>,
     /// Used when `--policy` is given.
@@ -40,6 +47,7 @@ fn parse_args(args: &[String]) -> Result<RunOptions, String> {
         profile: "agent".into(),
         profile_dir: "/Library/DevFence/profiles".into(),
         nono: "/opt/homebrew/bin/nono".into(),
+        settings: "/Library/Application Support/ClaudeCode/managed-settings.json".into(),
         dry_run: false,
         command: Vec::new(),
         policy: Options {
@@ -76,6 +84,9 @@ fn parse_args(args: &[String]) -> Result<RunOptions, String> {
                 if o.file.is_empty() {
                     return Err("--policy needs a value".into());
                 }
+                if r.settings.is_empty() {
+                    return Err("--managed-settings needs a value".into());
+                }
                 if given.contains("--now") && !valid_date(&o.now) {
                     return Err("--now must be a date, YYYY-MM-DD".into());
                 }
@@ -99,7 +110,7 @@ fn parse_args(args: &[String]) -> Result<RunOptions, String> {
             "--dry-run" => r.dry_run = true,
             "--no-verify-signature" => r.policy.no_verify = true,
             "--profile" | "--profile-dir" | "--nono" | "--policy" | "--trusted-keys"
-            | "--min-serials" | "--policy-dir" | "--now" => {
+            | "--min-serials" | "--policy-dir" | "--now" | "--managed-settings" => {
                 if i + 1 >= args.len() {
                     return Err(format!("{a} needs a value"));
                 }
@@ -112,6 +123,7 @@ fn parse_args(args: &[String]) -> Result<RunOptions, String> {
                     "--profile" => r.profile = value,
                     "--profile-dir" => r.profile_dir = value,
                     "--nono" => r.nono = value,
+                    "--managed-settings" => r.settings = value,
                     "--policy" => r.policy.file = value,
                     "--trusted-keys" => r.policy.trusted_keys = value,
                     "--min-serials" => r.policy.min_serials = value,
@@ -203,6 +215,11 @@ pub fn main(args: &[String]) -> i32 {
             .is_ok_and(|data| data == render_nono(eff, &r.profile, &home).as_bytes());
         if !same {
             return fail(&format!("profile {profile} differs from the policy"));
+        }
+        if eff.has_claude {
+            if let Some(problem) = crate::doctor::mismatch(&r.settings, &render_claude(eff)) {
+                return fail(&format!("managed settings: {problem}"));
+            }
         }
     }
     let mut command = vec![r.nono.clone(), "run".to_string()];
