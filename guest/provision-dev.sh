@@ -11,7 +11,11 @@ set -euo pipefail
 ROOT="${0:A:h:h}"
 VM=ios-dev
 IP="$(tart ip "$VM")"   # the VM must be running; Softnet picks its subnet at every start
-SSH=(ssh -i "$HOME/.ssh/ios-dev_ed25519" -o IdentitiesOnly=yes)
+# The guest's host key is pinned to the VM's name, not to its address, which changes at
+# every start (tools/pin-guest-key.sh). Only the pinned key is accepted.
+PINS="$HOME/.ssh/devfence_known_hosts"
+grep -q "^$VM " "$PINS" 2>/dev/null || { echo "The guest's SSH host key is not pinned yet; run: just pin-guest-key" >&2; exit 1; }
+SSH=(ssh -i "$HOME/.ssh/ios-dev_ed25519" -o IdentitiesOnly=yes -o HostKeyAlias="$VM" -o UserKnownHostsFile="$PINS" -o StrictHostKeyChecking=yes)
 TARGET="admin@$IP"
 case "${DEVFENCE_IMPL:-go}" in
   go)   BIN="$ROOT/go/bin/devfence" ;;

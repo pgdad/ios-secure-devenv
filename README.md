@@ -184,6 +184,8 @@ One-time, after creating the `ios-dev` VM and its `admin` user (plan steps 2 and
 ```sh
 # in the guest, as admin: dev user, Xcode, nono, herdr, Claude Code
 zsh guest/prepare-guest.sh
+# on the host: pin the guest's SSH host key to the VM's name (its address changes at every start)
+just pin-guest-key
 # on the host: install devfence, the policy, launchers, and the profiles and settings rendered from the policy
 just build-go
 zsh guest/provision-dev.sh --with-token   # token from .env.dev; see the plan, "Signing in"

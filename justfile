@@ -38,6 +38,10 @@ parity count="400" seed="1": build-go build-rust
 build-helpers:
     cc -O2 -Wall -o gateway/helpers/negotiate gateway/helpers/negotiate.c -framework GSS
 
+# Pin the guest's SSH host key to the VM's name; once per guest (--replace after the VM was recreated).
+pin-guest-key *args:
+    zsh tools/pin-guest-key.sh {{args}}
+
 # Bundle the gateway log and the guest's nono sessions and watch log as JSON lines (see spec/audit.md).
 audit *args:
     just build-${DEVFENCE_IMPL:-go}

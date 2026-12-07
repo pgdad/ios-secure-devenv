@@ -23,8 +23,12 @@ trap '[[ -d "$sessions" ]] && rm -r "$sessions"' EXIT
 
 # One SSH call: the guest writes every session as <id>.json into a temporary folder, adds
 # the watch log in a subfolder, and sends it all back as a tar stream.
+# The guest's host key is pinned to the VM's name, not to its address, which changes at
+# every start (tools/pin-guest-key.sh). Only the pinned key is accepted.
+PINS="$HOME/.ssh/devfence_known_hosts"
+grep -q "^$VM " "$PINS" 2>/dev/null || { echo "The guest's SSH host key is not pinned yet; run: just pin-guest-key" >&2; exit 1; }
 ip=$(tart ip "$VM")
-ssh -i "$HOME/.ssh/ios-dev_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes "dev@$ip" /bin/zsh -s <<'REMOTE' | tar -C "$sessions" -xf -
+ssh -i "$HOME/.ssh/ios-dev_ed25519" -o IdentitiesOnly=yes -o BatchMode=yes -o HostKeyAlias="$VM" -o UserKnownHostsFile="$PINS" -o StrictHostKeyChecking=yes "dev@$ip" /bin/zsh -s <<'REMOTE' | tar -C "$sessions" -xf -
 set -euo pipefail
 nono=/opt/homebrew/bin/nono
 d=$(mktemp -d)
