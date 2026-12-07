@@ -1,8 +1,8 @@
-# Tools the image build installs with Homebrew, pinned. One line per reviewed build:
+# Tools the image build and guest/prepare-guest.sh install with Homebrew, pinned. One line per reviewed build:
 #   <tool> <version> <SHA-256 of the installed program> <macOS the build is for>
 # Homebrew has one build of a version per macOS release, so a tool has one line for each
 # macOS a base image may have. After `brew install`, images/check-pins.sh compares
-# /opt/homebrew/bin/<tool> with this file; the build fails unless a line fits.
+# /opt/homebrew/bin/<tool> with this file; the build or the script fails unless a line fits.
 # To add a version or a macOS release, review it, then take the values from a Mac or VM
 # that has it:
 #   /opt/homebrew/bin/<tool> --version; shasum -a 256 /opt/homebrew/bin/<tool>

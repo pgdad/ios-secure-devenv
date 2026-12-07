@@ -54,7 +54,8 @@ uses that.
 
 `images/pins` has one line per reviewed build: tool, version, SHA-256 of the installed
 program, and the macOS release the build is for. Homebrew has a separate build per macOS
-release, so a tool needs a line for each macOS a base image may have. To add a version or a
+release, so a tool needs a line for each macOS a base image may have. The development
+guest script `guest/prepare-guest.sh` runs the same check after its `brew install`. To add a version or a
 macOS release, review it, install it on a Mac or VM, and add the values:
 
 ```sh

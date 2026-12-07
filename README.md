@@ -187,8 +187,11 @@ the plan; `host-admin-steps.sh` holds the steps that need a password.
 One-time, after creating the `ios-dev` VM and its `admin` user (plan steps 2 and 3):
 
 ```sh
-# in the guest, as admin: dev user, Xcode, nono, herdr, Claude Code
-zsh guest/prepare-guest.sh
+# in the guest, as admin: dev user, Xcode, nono, herdr, Claude Code. The folder holds
+# guest/prepare-guest.sh, images/check-pins.sh, images/pins, the host's public key for
+# the VM as authorized_key.pub and the host's Claude Code binary as claude. nono and
+# herdr must be builds listed in images/pins, or the script stops.
+zsh prepare-guest.sh
 # on the host: pin the guest's SSH host key to the VM's name (its address changes at every start)
 just pin-guest-key
 # on the host: install devfence, the policy, launchers, and the profiles and settings rendered from the policy

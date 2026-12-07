@@ -1,6 +1,10 @@
 #!/bin/zsh
 # Plan steps 2 and 6 (development phase). Runs inside the guest as `admin`,
 # not under sudo; it calls sudo itself. Safe to re-run.
+# Needs beside it: authorized_key.pub (the host's public key for the VM), claude (the
+# host's Claude Code binary), and check-pins.sh and pins, either beside it or in
+# ../images as in the repository. Homebrew installs the newest nono and herdr, so they
+# are compared with the pins and the script stops when one is not a reviewed build.
 set -euo pipefail
 
 HERE="${0:A:h}"
@@ -9,6 +13,14 @@ CLAUDE_TEAM_ID=Q6L2SF6YDW   # Anthropic PBC
 
 [[ "$(sysctl -n kern.hv_vmm_present)" == 1 ]] || { echo "Not a VM; refusing to run." >&2; exit 1; }
 [[ "$(id -un)" == admin ]] || { echo "Run as admin." >&2; exit 1; }
+PINDIR=""
+for d in "$HERE" "$HERE/../images"; do
+  [[ -r "$d/check-pins.sh" && -r "$d/pins" ]] && { PINDIR="$d"; break; }
+done
+[[ -n "$PINDIR" ]] || { echo "check-pins.sh and pins (from images/) must be beside this script." >&2; exit 1; }
+for f in authorized_key.pub claude; do
+  [[ -r "$HERE/$f" ]] || { echo "$HERE/$f is missing." >&2; exit 1; }
+done
 sudo -v
 
 echo "== 1/6 non-admin user 'dev' (choose its password when asked)"
@@ -39,6 +51,8 @@ if [[ ! -x /opt/homebrew/bin/brew ]]; then
   /bin/bash "$installer"
 fi
 /opt/homebrew/bin/brew install nono herdr
+# not a reviewed build: stop before anything is set up to use it (see images/README.md, "Pinned tools")
+zsh "$PINDIR/check-pins.sh" "$PINDIR/pins" /opt/homebrew/bin nono herdr
 echo /opt/homebrew/bin | sudo tee /etc/paths.d/homebrew >/dev/null
 # Homebrew's installer switches the developer directory to the Command Line Tools
 sudo xcode-select -s "$XCODE/Contents/Developer"
