@@ -41,13 +41,13 @@ for i in {1..90}; do ip=$(tart ip "$VM" 2>/dev/null) && [[ -n "$ip" ]] && break;
 [[ -n "${ip:-}" ]] || { echo "VM did not get an address; see $LOG" >&2; cat "$LOG" >&2 2>/dev/null; exit 1; }
 echo "== VM address $ip"
 
-# Softnet picks a new subnet at every start, so the bridge is read now
-read -r host_ip vm_net <<< "$(zsh "$ROOT/gateway/bridge.sh")"
+# Softnet picks a new subnet at every start, and the bridge's name can differ, so both are read now
+read -r bridge host_ip vm_net <<< "$(zsh "$ROOT/gateway/bridge.sh" "$VM")"
 
-echo "== pf anchor for $vm_net (sudo)"
+echo "== pf anchor for $vm_net on $bridge (sudo)"
 rules=$(/usr/bin/mktemp -t devfence-pf)
 trap 'rm -f "$rules"' EXIT
-"$BIN" policy render --target pf --vm-net "$vm_net" --host-ip "$host_ip" --interface bridge100 --no-verify-signature "$POLICY" > "$rules"
+"$BIN" policy render --target pf --vm-net "$vm_net" --host-ip "$host_ip" --interface "$bridge" --no-verify-signature "$POLICY" > "$rules"
 sudo zsh "$ROOT/gateway/pf-anchor.sh" up "$rules"
 rm -f "$rules"; trap - EXIT
 

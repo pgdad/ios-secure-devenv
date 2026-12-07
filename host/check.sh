@@ -26,6 +26,54 @@ calc() { zsh "$REPO/host/libexec/bridge-net" --calc "$1" "$2" 2>/dev/null }
 calc 10.0.0.9 0xff00ff00 >/dev/null && bad "bridge-net accepted a mask that is not a prefix"
 calc 10.0.0 0xffffff00 >/dev/null && bad "bridge-net accepted a bad address"
 
+# --- finding the VM's bridge
+T="$work/vmb"; mkdir "$T"
+cat > "$T/ps" <<'END'
+  100     1 /sbin/launchd
+  200   150 /opt/homebrew/Cellar/tart/2.42.0/libexec/tart.app/Contents/MacOS/tart run other --net-softnet
+  201   200 /opt/homebrew/bin/softnet --vm-fd 0 --vm-mac-address 0A:C0:BF:74:67:94 --block 0.0.0.0/0
+  300   150 /opt/homebrew/Cellar/tart/2.42.0/libexec/tart.app/Contents/MacOS/tart run ios-dev --net-softnet-block=0.0.0.0/0
+  301   300 /opt/homebrew/bin/softnet --vm-fd 0 --vm-mac-address 76:d8:5d:31:eb:05 --block 0.0.0.0/0
+  400   150 /opt/homebrew/Cellar/tart/2.42.0/libexec/tart.app/Contents/MacOS/tart run --no-graphics --net-softnet leased
+  401   400 /opt/homebrew/bin/softnet --vm-fd 0 --vm-mac-address 6e:0e:fe:95:7e:e8
+  500   150 /usr/bin/ssh run ios-dev2
+  501   150 /opt/homebrew/bin/softnet --vm-fd 0 --vm-mac-address 11:11:11:11:11:11
+END
+printf '%%%%\nvm1 1 a:c0:bf:74:67:94 10.9.9.2\nvm2 1 76:d8:5d:31:eb:05 10.1.2.2\n' > "$T/reserved"
+cat > "$T/leases" <<'END'
+{
+	name=old
+	ip_address=10.1.2.3
+	hw_address=1,6e:e:fe:95:7e:e8
+	identifier=1,6e:e:fe:95:7e:e8
+	lease=0x10
+}
+{
+	name=new
+	ip_address=10.9.9.3
+	hw_address=1,6e:e:fe:95:7e:e8
+	identifier=1,6e:e:fe:95:7e:e8
+	lease=0x20
+}
+{
+	name=stale
+	ip_address=192.168.64.2
+	hw_address=1,76:d8:5d:31:eb:5
+	identifier=1,76:d8:5d:31:eb:5
+	lease=0x99
+}
+END
+printf 'bridge100 10.1.2.1 0xfffffff8\nbridge101 10.9.9.1 0xfffffff8\n' > "$T/bridges"
+vmb() { zsh "$REPO/host/libexec/vm-bridge" --from "$T/ps" "$T/reserved" "$T/leases" "${2:-$T/bridges}" "$1" 2>/dev/null }
+[[ "$(vmb ios-dev)" == "bridge100 10.1.2.1 10.1.2.0/29" ]] || bad "vm-bridge: reserved address on the first bridge"
+[[ "$(vmb other)" == "bridge101 10.9.9.1 10.9.9.0/29" ]] || bad "vm-bridge: second VM on the second bridge"
+[[ "$(vmb leased)" == "bridge101 10.9.9.1 10.9.9.0/29" ]] || bad "vm-bridge: the newest lease must win"
+vmb ios-dev2 >/dev/null && bad "vm-bridge found a VM that is not a tart process"
+vmb missing >/dev/null && bad "vm-bridge found a VM that does not run"
+printf 'bridge101 10.9.9.1 0xfffffff8\n' > "$T/one"
+vmb ios-dev "$T/one" >/dev/null && bad "vm-bridge named a bridge that does not hold the VM's address"
+vmb 'bad name' >/dev/null && bad "vm-bridge accepted a bad VM name"
+
 # --- refusals of the build
 mkdir "$work/noimage"
 /usr/bin/sed -e '/^vm:$/d' -e '/^  image: /d' "$REPO/spec/examples/company-baseline.yaml" > "$work/noimage/company-baseline.yaml"
@@ -49,6 +97,7 @@ Library/DevFence/helpers/negotiate
 Library/DevFence/host.conf
 Library/DevFence/libexec/bridge-net
 Library/DevFence/libexec/pf-sync
+Library/DevFence/libexec/vm-bridge
 Library/DevFence/policy/company-baseline.yaml
 Library/DevFence/policy/company-baseline.yaml.sig
 Library/DevFence/policy/payments-ios-team.yaml
@@ -61,6 +110,7 @@ usr/local/bin/devfence-up"
   got=$(cd "$payload" && /usr/bin/find . -type f | /usr/bin/sed 's|^\./||' | LC_ALL=C /usr/bin/sort)
   [[ "$got" == "$want" ]] || { bad "the package holds other files than expected"; diff <(print -r -- "$want") <(print -r -- "$got") >&2; }
   [[ -z "$(/usr/bin/find "$payload" -perm +022)" ]] || bad "a packed file is writable by group or others"
+  /usr/bin/grep -q bridge "$payload/Library/DevFence/host.conf" && bad "host.conf names a bridge; it is looked up at run time"
   /usr/bin/grep -q image "$payload/Library/DevFence/host.conf" && bad "host.conf names an image; only the signed policy may"
   [[ -x "$work/expanded/Scripts/postinstall" ]] || bad "no postinstall script"
   /usr/bin/plutil -lint -s "$payload/Library/LaunchDaemons/com.devfence.pf-sync.plist" || bad "the daemon plist is not valid"
@@ -75,24 +125,24 @@ usr/local/bin/devfence-up"
   # what postinstall does: accept the packed policy into the serial record
   [[ -e "$staged/state" ]] && bad "the package holds the serial record; an old package could then lower it"
   grep -q 'policy accept --min-serials "$ROOT/state/min-serials"' "$work/expanded/Scripts/postinstall" || bad "postinstall does not accept the policy into the serial record"
-  zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules without a serial record"
+  zsh "$staged/libexec/pf-sync" --print "$staged" bridge101 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules without a serial record"
   mkdir "$staged/state"
   "$DEVFENCE_BIN" policy accept --min-serials "$staged/state/min-serials" --trusted-keys "$staged/trusted-keys" "$staged/policy/payments-ios-team.yaml" || bad "the packed policy is not accepted"
   [[ "$(<"$staged/state/min-serials")" == $'company-baseline 1\npayments-ios-team 1' ]] || bad "unexpected serial record"
-  rules=$(zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8) || bad "pf-sync --print fails"
-  [[ "$rules" == *'vm_net = "10.1.2.0/29"'* && "$rules" == *'to $host_ip port 3128'* && "$rules" == *'block drop in quick on bridge100 inet from $vm_net to any'* ]] || bad "pf-sync prints unexpected rules"
+  rules=$(zsh "$staged/libexec/pf-sync" --print "$staged" bridge101 10.1.2.1 0xfffffff8) || bad "pf-sync --print fails"
+  [[ "$rules" == *'vm_net = "10.1.2.0/29"'* && "$rules" == *'to $host_ip port 3128'* && "$rules" == *'block drop in quick on bridge101 inet from $vm_net to any'* ]] || bad "pf-sync prints unexpected rules"
   mkdir "$work/bin"
   printf '#!/bin/sh\n[ "$1" = list ] && echo "[]"\nexit 0\n' > "$work/bin/tart"; chmod 755 "$work/bin/tart"
   plan=$(PATH="$work/bin:$PATH" DEVFENCE_ROOT="$staged" zsh "$payload/usr/local/bin/devfence-up" --dry-run) || bad "devfence-up --dry-run fails"
   [[ "$plan" == *"VM ios-dev (missing)"* && "$plan" == *'"pull"'* && "$plan" == *"$DIGEST"* && "$plan" == *"--upstream-auth-helper $staged/helpers/negotiate"* ]] || bad "devfence-up --dry-run prints an unexpected plan"
   # rollback: this Mac has already accepted a newer baseline
   print -r -- $'company-baseline 2\npayments-ios-team 1' > "$staged/state/min-serials"
-  zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules from a rolled-back policy"
+  zsh "$staged/libexec/pf-sync" --print "$staged" bridge101 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules from a rolled-back policy"
   PATH="$work/bin:$PATH" DEVFENCE_ROOT="$staged" zsh "$payload/usr/local/bin/devfence-up" --dry-run >/dev/null 2>&1 && bad "devfence-up went on with a rolled-back policy"
   "$DEVFENCE_BIN" policy accept --min-serials "$staged/state/min-serials" --trusted-keys "$staged/trusted-keys" "$staged/policy/payments-ios-team.yaml" >/dev/null 2>&1 && bad "a rolled-back policy was accepted"
   print -r -- $'company-baseline 1\npayments-ios-team 1' > "$staged/state/min-serials"
   echo "# changed" >> "$staged/policy/company-baseline.yaml"
-  zsh "$staged/libexec/pf-sync" --print "$staged" 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules from a tampered policy"
+  zsh "$staged/libexec/pf-sync" --print "$staged" bridge101 10.1.2.1 0xfffffff8 >/dev/null 2>&1 && bad "pf-sync rendered rules from a tampered policy"
   PATH="$work/bin:$PATH" DEVFENCE_ROOT="$staged" zsh "$payload/usr/local/bin/devfence-up" --dry-run >/dev/null 2>&1 && bad "devfence-up went on with a tampered policy"
 else
   bad "expected one package in host/build"

@@ -1,11 +1,13 @@
 #!/bin/zsh
 # FINAL product, host. Run by the root LaunchDaemon com.devfence.pf-sync every few seconds.
 # Keeps the pf anchor "devfence" equal to what the installed, signed policy renders for
-# the VM bridge's current network, so the developer needs no sudo. Softnet is the first
+# the VM's bridge and its current network, so the developer needs no sudo. The bridge is
+# looked up at every pass (libexec/vm-bridge): its name and network change between starts. Softnet is the first
 # wall; this anchor is the second one behind it.
 #   pf-sync                                   one pass, as root
-#   pf-sync --print <root> [<ipv4> <hex mask>] prints the rules for a staged root folder
-#                                             and changes nothing (for tests; no root needed)
+#   pf-sync --print <root> [<bridge> <ipv4> <hex mask>]
+#                                             prints the rules for a staged root folder and
+#                                             changes nothing (for tests; no root needed)
 set -uo pipefail
 ROOT=/Library/DevFence
 BIN=/usr/local/bin/devfence
@@ -15,36 +17,39 @@ STATE=/var/run/devfence-pf.state
 print_only=0
 if [[ "${1:-}" == --print ]]; then
   print_only=1
-  ROOT=${2:?usage: pf-sync --print <root> [<ipv4> <hex mask>]}
+  ROOT=${2:?usage: pf-sync --print <root> [<bridge> <ipv4> <hex mask>]}
   BIN=${DEVFENCE_BIN:-$BIN}
 elif (( $# )); then
-  echo "usage: pf-sync | pf-sync --print <root> [<ipv4> <hex mask>]" >&2; exit 2
+  echo "usage: pf-sync | pf-sync --print <root> [<bridge> <ipv4> <hex mask>]" >&2; exit 2
 elif (( EUID != 0 )); then
   echo "pf-sync: must run as root" >&2; exit 1
 fi
 HERE="${0:A:h}"
 conf() { /usr/bin/awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$ROOT/host.conf" }
-policy=$(conf policy); bridge=$(conf bridge)
-[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "pf-sync: bad policy or bridge in $ROOT/host.conf" >&2; exit 1; }
+policy=$(conf policy); vm=$(conf vm)
+[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && "$vm" =~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$' ]] || { echo "pf-sync: bad policy or vm in $ROOT/host.conf" >&2; exit 1; }
 file="$ROOT/policy/$policy.yaml"
 
 if (( print_only )) && [[ -n "${3:-}" ]]; then
-  net=$(zsh "$HERE/bridge-net" --calc "$3" "${4:-}") || exit 1
+  [[ "$3" =~ '^bridge[0-9]{1,4}$' ]] || { echo "pf-sync: bad bridge $3" >&2; exit 2; }
+  net=$(zsh "$HERE/bridge-net" --calc "${4:-}" "${5:-}") || exit 1
+  found="$3 $net"
 else
-  net=$(zsh "$HERE/bridge-net" "$bridge") || net=""
+  found=$(zsh "$HERE/vm-bridge" "$vm") || found=""
 fi
-if [[ -z "$net" ]]; then
+if [[ -z "$found" ]]; then
   # no VM network: nothing may stay allowed
-  (( print_only )) && { echo "no address on $bridge"; exit 0; }
+  (( print_only )) && { echo "VM $vm has no bridge"; exit 0; }
   if [[ -e $STATE ]]; then
     /sbin/pfctl -a $ANCHOR -F rules 2>/dev/null
     rm -f $STATE
-    echo "pf-sync: $bridge is gone, anchor $ANCHOR flushed"
+    echo "pf-sync: the bridge of VM $vm is gone, anchor $ANCHOR flushed"
   fi
   exit 0
 fi
-host_ip=${net% *}; vm_net=${net#* }
-key="$host_ip $vm_net $policy $(/usr/bin/stat -f %m "$file" 2>/dev/null)"
+read -r bridge host_ip vm_net <<< "$found"
+# devfence-up waits for the first three words of this line
+key="$host_ip $vm_net $policy $bridge $(/usr/bin/stat -f %m "$file" 2>/dev/null)"
 if (( ! print_only )) && [[ -e $STATE && "$(<$STATE)" == "$key" ]] && [[ -n "$(/sbin/pfctl -a $ANCHOR -sr 2>/dev/null)" ]]; then
   exit 0
 fi

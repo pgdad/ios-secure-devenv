@@ -68,23 +68,9 @@ tart run --no-graphics --net-softnet --net-softnet-allow=0.0.0.0/0 "$VM" > "$wor
 ip=
 for i in {1..90}; do ip=$(tart ip "$VM" 2>/dev/null) && [[ -n "$ip" ]] && /usr/bin/nc -z -G 2 "$ip" 22 2>/dev/null && break; sleep 2; done
 [[ -n "$ip" ]] || { echo "the scratch VM did not come up; its log:" >&2; cat "$work/vm.log" >&2; exit 1; }
-# the bridge whose network holds the VM's address
-read -r iface host_ip vm_net <<< "$(/sbin/ifconfig | /usr/bin/python3 -I -c '
-import ipaddress, re, sys
-vm, name = ipaddress.ip_address(sys.argv[1]), ""
-for line in sys.stdin:
-    m = re.match(r"(\w+): ", line)
-    if m:
-        name = m.group(1)
-    m = re.match(r"\s+inet (\S+) netmask (0x[0-9a-f]+)", line)
-    if m and name.startswith("bridge"):
-        net = ipaddress.ip_network(m.group(1) + "/" + str(bin(int(m.group(2), 16)).count("1")), strict=False)
-        if vm in net:
-            print(name, m.group(1), net)
-' "$ip")"
+read -r iface host_ip vm_net <<< "$(zsh "$ROOT/gateway/bridge.sh" "$VM")"
 [[ -n "${vm_net:-}" ]] || { echo "no bridge holds the VM address $ip" >&2; exit 1; }
 echo "   guest $ip on $iface, host $host_ip, network $vm_net"
-[[ "$iface" != bridge100 ]] || { echo "the scratch VM got bridge100, which the running setup uses; stop here" >&2; exit 1; }
 
 # something to connect to on the host: the gateway port and one other port
 /usr/bin/python3 -I -c '

@@ -1,0 +1,102 @@
+#!/bin/zsh
+# FINAL product, host. Finds the bridge interface that carries a running Tart VM and prints
+# "<bridge> <host address> <VM network>", for example "bridge100 10.1.2.1 10.1.2.0/29".
+# The first VM gets bridge100, but a second one gets bridge101, so the name is looked up:
+#   1. the process "tart run <vm>" and its child softnet, which is started with the VM's
+#      MAC address
+#   2. the address the host's DHCP server gives that MAC: Softnet reserves one in
+#      /etc/bootptab; without a reservation the newest lease in /var/db/dhcpd_leases counts
+#   3. the bridge whose network holds that address
+# Works as root and as the developer; it reads nothing of the developer's home.
+#   vm-bridge <vm>                                    exit 1 when there is no such bridge (yet)
+#   vm-bridge --from <ps> <reserved> <leases> <bridges> <vm>   the same from files (for tests):
+#       <ps>        output of: ps -axwwo pid=,ppid=,command=
+#       <reserved>  a copy of /etc/bootptab
+#       <leases>    a copy of /var/db/dhcpd_leases
+#       <bridges>   lines "<interface> <ipv4> <hex mask>"
+set -euo pipefail
+HERE="${0:A:h}"
+usage() { echo "usage: vm-bridge <vm> | vm-bridge --from <ps> <reserved> <leases> <bridges> <vm>" >&2; exit 2 }
+if [[ "${1:-}" == --from ]]; then
+  (( $# == 6 )) || usage
+  ps=$(<"$2"); reserved=$(<"$3"); leases=$(<"$4"); bridges=$(<"$5"); vm=$6
+else
+  (( $# == 1 )) || usage
+  vm=$1
+fi
+[[ "$vm" =~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$' ]] || usage
+if [[ "${1:-}" != --from ]]; then
+  ps=$(/bin/ps -axwwo pid=,ppid=,command=)
+  reserved=$(/bin/cat /etc/bootptab 2>/dev/null) || reserved=""
+  leases=$(/bin/cat /var/db/dhcpd_leases 2>/dev/null) || leases=""
+  bridges=""
+  for i in ${=$(/sbin/ifconfig -l)}; do
+    [[ "$i" =~ '^bridge[0-9]{1,4}$' ]] || continue
+    line=$(/sbin/ifconfig "$i" 2>/dev/null | /usr/bin/awk '/inet /{print $2, $4; exit}') || true
+    [[ -n "$line" ]] && bridges+="$i $line"$'\n'
+  done
+fi
+
+# a MAC address as the lease file writes it: lower case, no leading zero in a part
+plain_mac() {
+  local part out=()
+  for part in ${(s.:.)${1:l}}; do out+=(${part#0}); [[ -n "$out[-1]" ]] || out[-1]=0; done
+  print -r -- ${(j.:.)out}
+}
+to_int() {
+  [[ "$1" =~ '^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$' ]] || return 1
+  print -r -- $(( 10#${match[1]} << 24 | 10#${match[2]} << 16 | 10#${match[3]} << 8 | 10#${match[4]} ))
+}
+
+# 1. the MAC address of the VM
+tart_pids=(); macs=()
+for line in ${(f)ps}; do
+  w=(${=line})
+  # the name may follow options: tart run --no-graphics <vm>
+  [[ ${#w} -ge 5 && "${w[3]:t}" == tart && "$w[4]" == run ]] && (( ${w[5,-1][(Ie)$vm]} )) && tart_pids+=($w[1])
+done
+(( ${#tart_pids} )) || exit 1
+for line in ${(f)ps}; do
+  w=(${=line})
+  [[ ${#w} -ge 5 && "${w[3]:t}" == softnet ]] && (( ${tart_pids[(Ie)$w[2]]} )) || continue
+  i=${w[(ie)--vm-mac-address]}
+  (( i < ${#w} )) && [[ "$w[i+1]" =~ '^[0-9A-Fa-f]{1,2}(:[0-9A-Fa-f]{1,2}){5}$' ]] && macs+=("$(plain_mac "$w[i+1]")")
+done
+(( ${#macs} )) || exit 1
+
+# 2. its addresses: reservations first, then leases, the newest first
+ips=()
+for line in ${(f)reserved}; do
+  w=(${=line})
+  # <name> <hardware type> <MAC> <address>
+  (( ${#w} >= 4 )) && [[ "$w[3]" =~ '^[0-9A-Fa-f]{1,2}(:[0-9A-Fa-f]{1,2}){5}$' ]] || continue
+  (( ${macs[(Ie)$(plain_mac "$w[3]")]} )) && ips+=("$w[4]")
+done
+candidates=$(print -r -- "$leases" | /usr/bin/awk -F= '
+  /^{/ { ip = ""; mac = ""; lease = "" }
+  $1 ~ /ip_address$/ { ip = $2 }
+  $1 ~ /hw_address$/ { mac = $2; sub(/^[0-9]+,/, "", mac) }
+  $1 ~ /lease$/ { lease = $2 }
+  /^}/ { if (ip != "" && mac != "" && lease ~ /^0x[0-9a-f]+$/) print lease, mac, ip }')
+leased=()
+for line in ${(f)candidates}; do
+  w=(${=line})
+  (( ${macs[(Ie)$(plain_mac "$w[2]")]} )) && leased+=("$(( w[1] )) $w[3]")
+done
+for entry in ${(On)leased}; do ips+=("${entry#* }"); done
+(( ${#ips} )) || exit 1
+
+# 3. the bridge whose network holds one of them
+for entry in $ips; do
+  a=$(to_int "$entry") || continue
+  for line in ${(f)bridges}; do
+    w=(${=line})
+    (( ${#w} == 3 )) && [[ "$w[1]" =~ '^bridge[0-9]{1,4}$' && "$w[3]" =~ '^0x[0-9a-f]{8}$' ]] || continue
+    b=$(to_int "$w[2]") || continue
+    (( (a & w[3]) == (b & w[3]) )) || continue
+    net=$(zsh "$HERE/bridge-net" --calc "$w[2]" "$w[3]") || continue
+    print -r -- "$w[1] $net"
+    exit 0
+  done
+done
+exit 1

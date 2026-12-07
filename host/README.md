@@ -10,9 +10,9 @@ after MDM has installed it the developer runs a single command, `devfence-up`.
 | `/usr/local/bin/devfence` | The tool |
 | `/usr/local/bin/devfence-up` | The developer's one command |
 | `/Library/DevFence/policy/`, `trusted-keys` | The signed policy (and its baseline) and the keys that verify it |
-| `/Library/DevFence/host.conf` | Policy name, VM name, bridge interface |
+| `/Library/DevFence/host.conf` | Policy name, VM name |
 | `/Library/DevFence/helpers/` | Credential helpers for the identity proxy (Kerberos, keychain) |
-| `/Library/DevFence/libexec/pf-sync`, `bridge-net` | The pf daemon's script and the VM network arithmetic |
+| `/Library/DevFence/libexec/pf-sync`, `vm-bridge`, `bridge-net` | The pf daemon's script, the lookup of the VM's bridge and the VM network arithmetic |
 | `/Library/LaunchDaemons/com.devfence.pf-sync.plist` | Root daemon, runs `pf-sync` every 5 seconds |
 | `/Library/DevFence/upstream-ca.pem` | Only when the identity proxy uses https |
 | `/Library/DevFence/uninstall.sh` | Removes all of the above |
@@ -22,8 +22,10 @@ the policy, the keys or the scripts.
 
 ## How it works
 
-- **pf without sudo.** Softnet picks a new network for the VM at every start. The root
-  daemon reads the bridge's address, renders the pf rules from the installed policy
+- **pf without sudo.** Softnet picks a new network for the VM at every start, and the
+  bridge interface is `bridge100` only for the first VM on the Mac. The root daemon finds
+  the VM's bridge at every pass (the VM's MAC address from the `softnet` process, its
+  address from the DHCP reservation, the bridge whose network holds it), renders the pf rules from the installed policy
   (the signature is verified at every render), loads them into the anchor `devfence`, and
   flushes the anchor when the bridge is gone. It also puts the anchor line back into
   `/etc/pf.conf` if a macOS update removed it. Its log is `/var/log/devfence-pf-sync.log`.
@@ -48,7 +50,7 @@ just host-pkg <policy name> <policy folder> <trusted keys> [<upstream CA>]
 
 A policy that is not signed, not Bedrock only, or that names no VM image (`vm.image` in
 the baseline, a registry image pinned by digest) is not packed. `PKG_SIGN_IDENTITY="Developer ID Installer: ..."` signs the package; MDM needs a
-signed one. `VM_NAME` and `BRIDGE` change the defaults `ios-dev` and `bridge100`.
+signed one. `VM_NAME` changes the default `ios-dev`.
 
 The result is `host/build/devfence-host-<version>.pkg`.
 
@@ -71,5 +73,5 @@ their test modes, including against a tampered policy. It needs no root and inst
 The package builds and `just check-host` passes. It has not been installed: that needs
 root, and on a development Mac its daemon would take over the pf anchor `devfence` that
 `just up` loads. So the daemon's real pf loading, the postinstall script and
-`uninstall.sh` have not run. The bridge interface is fixed in `host.conf`; a second VM gets
-`bridge101` and is not covered.
+`uninstall.sh` have not run. The lookup of the VM's bridge has run
+against the development VM, but not as root from the daemon.

@@ -1,13 +1,14 @@
 #!/bin/zsh
-# Prints "<host address> <VM network>" of the VM bridge, for example "10.1.2.1 10.1.2.0/29".
-# Softnet picks a new /29 at every VM start; waits up to a minute for the bridge.
+# Prints "<bridge> <host address> <VM network>" of a running VM's bridge, for example
+# "bridge100 10.1.2.1 10.1.2.0/29":  zsh gateway/bridge.sh <vm>
+# Softnet picks a new /29 at every VM start, and only the first VM on the Mac gets
+# bridge100, so the bridge is looked up (host/libexec/vm-bridge). Waits up to a minute.
 set -euo pipefail
-IF=bridge100
+ROOT="${0:A:h:h}"
+vm=${1:?usage: zsh gateway/bridge.sh <vm>}
 for i in {1..60}; do
-  line=$(/sbin/ifconfig $IF 2>/dev/null | /usr/bin/awk '/inet /{print $2, $4}') && [[ -n "$line" ]] && break
-  sleep 1
+  found=$(zsh "$ROOT/host/libexec/vm-bridge" "$vm") && break
+  found=""; sleep 1
 done
-[[ -n "${line:-}" ]] || { echo "VM bridge ($IF) not found; start the VM first" >&2; exit 1; }
-ip=${line% *}; mask=${line#* }
-net=$(/usr/bin/python3 -I -c 'import ipaddress,sys; print(ipaddress.ip_network(sys.argv[1]+"/"+str(bin(int(sys.argv[2],16)).count("1")),strict=False))' "$ip" "$mask")
-print -r -- "$ip $net"
+[[ -n "$found" ]] || { echo "the bridge of VM $vm was not found; start the VM first" >&2; exit 1; }
+print -r -- "$found"

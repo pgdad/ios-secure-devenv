@@ -20,8 +20,8 @@ case "${1:-}" in
 esac
 conf() { /usr/bin/awk -F= -v k="$1" '$1 == k { sub(/^[^=]*=/, ""); print; exit }' "$ROOT/host.conf" }
 [[ -r "$ROOT/host.conf" ]] || { echo "devfence-up: $ROOT/host.conf is missing; is the host package installed?" >&2; exit 1; }
-policy=$(conf policy); vm=$(conf vm); bridge=$(conf bridge)
-[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && -n "$vm" && "$bridge" =~ '^bridge[0-9]{1,4}$' ]] || { echo "devfence-up: $ROOT/host.conf is incomplete" >&2; exit 1; }
+policy=$(conf policy); vm=$(conf vm)
+[[ "$policy" =~ '^[a-z][a-z0-9-]{0,62}$' && "$vm" =~ '^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$' ]] || { echo "devfence-up: $ROOT/host.conf is incomplete" >&2; exit 1; }
 file="$ROOT/policy/$policy.yaml"
 # every policy check also refuses a policy older than the newest this Mac has accepted
 keys=(--trusted-keys "$ROOT/trusted-keys" --min-serials "$ROOT/state/min-serials")
@@ -43,7 +43,7 @@ esac
 
 state=$("$BIN" vm status --name "$vm" | /usr/bin/jq -r .state)
 if (( dry )); then
-  echo "policy $policy, VM $vm ($state), bridge $bridge, identity proxy auth $auth"
+  echo "policy $policy, VM $vm ($state), identity proxy auth $auth"
   [[ "$state" == missing ]] && "$BIN" vm reset --name "$vm" --dry-run "${keys[@]}" "$file"
   [[ "$state" == stopped ]] && "$BIN" vm up --name "$vm" --dry-run "${keys[@]}" "$file"
   echo "gateway: $BIN gw --listen <bridge address>:3128 --allow-from <VM network> ${gw[*]} ${keys[*]} $file"
@@ -68,10 +68,11 @@ else
   "$BIN" vm up --name "$vm" "${keys[@]}" "$file" > "$logs/vm.log" 2>&1 &!
 fi
 
-net=""
-for i in {1..90}; do net=$(zsh "$ROOT/libexec/bridge-net" "$bridge") && break; net=""; sleep 2; done
-[[ -n "$net" ]] || { echo "devfence-up: no address on $bridge; see $logs/vm.log" >&2; exit 1; }
-host_ip=${net% *}; vm_net=${net#* }
+# the VM's bridge: its name and network are new at every start
+found=""
+for i in {1..90}; do found=$(zsh "$ROOT/libexec/vm-bridge" "$vm") && break; found=""; sleep 2; done
+[[ -n "$found" ]] || { echo "devfence-up: VM $vm got no bridge; see $logs/vm.log" >&2; exit 1; }
+read -r bridge host_ip vm_net <<< "$found"
 
 # the root daemon writes this file when the anchor for this network is loaded
 loaded=0
@@ -83,5 +84,5 @@ done
 
 log="$logs/gateway.jsonl"
 ( umask 077; touch "$log" )
-echo "== gateway on $host_ip:3128 for $vm_net, log in $log (Ctrl-C stops the gateway; the VM is stopped with: devfence vm down --name $vm)"
+echo "== gateway on $host_ip:3128 for $vm_net ($bridge), log in $log (Ctrl-C stops the gateway; the VM is stopped with: devfence vm down --name $vm)"
 "$BIN" gw --listen "$host_ip:3128" --allow-from "$vm_net" "${gw[@]}" "${keys[@]}" "$file" | tee -a "$log"

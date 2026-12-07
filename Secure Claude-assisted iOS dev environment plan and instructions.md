@@ -487,10 +487,10 @@ tart set ios-dev --cpu 6 --memory 16384 --disk-size 150
 
 Cloned Tart images ship with user `admin` and password `admin`; change the password and create a separate non-admin user `dev` on first boot.
 
-**3. The gateway on the host.** `devfence gw` is the gateway (`spec/gw.md`). It must listen only on the VM network's host address. With Softnet that address changes at every start (see step 4), so `dev-up.sh` reads it from `bridge100` after the VM is up (`gateway/bridge.sh`) and starts:
+**3. The gateway on the host.** `devfence gw` is the gateway (`spec/gw.md`). It must listen only on the VM network's host address. With Softnet that address changes at every start (see step 4), so `dev-up.sh` reads it from the VM's bridge after the VM is up (`gateway/bridge.sh`; the bridge is `bridge100` only for the first VM on the Mac, so it is looked up) and starts:
 
 ```sh
-devfence gw --listen <bridge100 address>:3128 --allow-from <bridge100 subnet> --trusted-keys <keys> <policy>
+devfence gw --listen <bridge address>:3128 --allow-from <bridge subnet> --trusted-keys <keys> <policy>
 ```
 
 The first prototype used tinyproxy as a stand-in; it is gone from the repository. For the identity proxy hop see `spec/gw.md`: Kerberos or keychain credentials through a helper program, or a client certificate.
@@ -517,12 +517,12 @@ Shares appear in the guest under `/Volumes/My Shared Files/<name>`; `specs` is r
 
 SSH key login may fail while the guest is still starting; wait for the login screen or desktop and retry.
 
-**5. Add the host pf anchor as a second wall.** pf is not an Apple-supported API, so treat it as defence in depth only. The rules are generated from `bridge100` at each VM start, because the subnet changes every time (see step 4):
+**5. Add the host pf anchor as a second wall.** pf is not an Apple-supported API, so treat it as defence in depth only. The rules are generated for the VM's bridge at each VM start, because the subnet changes every time and the bridge's name can differ (see step 4). For `bridge100`:
 
 ```text
 # anchor "devfence", from: devfence policy render --target pf --vm-net <subnet> --host-ip <address>
-vm_net = "<bridge100 subnet>"
-host_ip = "<bridge100 address>"
+vm_net = "<bridge subnet>"
+host_ip = "<bridge address>"
 pass in quick on bridge100 inet proto tcp from $vm_net to $host_ip port 3128 keep state
 pass out quick on bridge100 inet proto tcp from $host_ip to $vm_net port 22 keep state
 pass in quick on bridge100 inet proto udp from any port 68 to any port 67
