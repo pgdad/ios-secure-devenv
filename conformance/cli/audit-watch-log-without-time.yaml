@@ -1,0 +1,9 @@
+id: audit-watch-log-without-time
+feature: audit-export
+note: A watch line is dated by time.
+args: [audit, export, --watch-log, logs/watch.jsonl]
+files:
+  logs/watch.jsonl: {$raw: '{"started":"2026-12-06T12:00:00Z"}
+
+      '}
+expect: {exit: 10}

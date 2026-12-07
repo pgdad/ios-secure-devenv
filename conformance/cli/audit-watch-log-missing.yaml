@@ -1,0 +1,5 @@
+id: audit-watch-log-missing
+feature: audit-export
+args: [audit, export, --watch-log, logs/none.jsonl]
+files: {}
+expect: {exit: 5}

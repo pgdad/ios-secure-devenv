@@ -6,7 +6,8 @@ use std::io::Write;
 const EXIT_AUDIT: i32 = 10;
 
 const USAGE: &str = "usage:
-  devfence audit export [--gateway-log <file>]... [--nono-dir <dir>]... [--since <time>] [--until <time>]
+  devfence audit export [--gateway-log <file>]... [--nono-dir <dir>]... [--watch-log <file>]...
+                        [--since <time>] [--until <time>]
 ";
 
 /// Copies one JSON value without the white space between tokens and remembers the
@@ -276,7 +277,7 @@ fn format_time(ms: i64) -> String {
 
 struct Record {
     ms: i64,
-    source: u8, // 0 gateway, 1 nono
+    source: u8, // 0 gateway, 1 nono, 2 watch
     record: Vec<u8>,
 }
 
@@ -312,12 +313,15 @@ pub fn main(args: &[String]) -> i32 {
     if args.first().map(String::as_str) != Some("export") {
         return usage("audit needs export");
     }
-    let mut inputs: Vec<(bool, &str)> = Vec::new();
+    let mut inputs: Vec<(u8, &str)> = Vec::new();
     let (mut since, mut until) = (None, None);
     let mut i = 1;
     while i < args.len() {
         let a = args[i].as_str();
-        if !matches!(a, "--gateway-log" | "--nono-dir" | "--since" | "--until") {
+        if !matches!(
+            a,
+            "--gateway-log" | "--nono-dir" | "--watch-log" | "--since" | "--until"
+        ) {
             return usage(&format!("unexpected {a}"));
         }
         if i + 1 >= args.len() {
@@ -325,11 +329,16 @@ pub fn main(args: &[String]) -> i32 {
         }
         i += 1;
         let value = args[i].as_str();
-        if a == "--gateway-log" || a == "--nono-dir" {
+        if a == "--gateway-log" || a == "--nono-dir" || a == "--watch-log" {
             if value.is_empty() {
                 return usage(&format!("{a} needs a value"));
             }
-            inputs.push((a == "--nono-dir", value));
+            let source = match a {
+                "--gateway-log" => 0,
+                "--nono-dir" => 1,
+                _ => 2,
+            };
+            inputs.push((source, value));
         } else {
             let bound = if a == "--until" {
                 &mut until
@@ -347,21 +356,21 @@ pub fn main(args: &[String]) -> i32 {
         i += 1;
     }
     if inputs.is_empty() {
-        return usage("at least one --gateway-log or --nono-dir is needed");
+        return usage("at least one --gateway-log, --nono-dir or --watch-log is needed");
     }
     let unreadable = |path: &str| {
         eprintln!("devfence: cannot read {path}");
         EXIT_IO
     };
     let mut records = Vec::new();
-    for (nono, path) in inputs {
-        if !nono {
+    for (source, path) in inputs {
+        if source != 1 {
             let Ok(data) = std::fs::read(path) else {
                 return unreadable(path);
             };
             for (n, line) in data.split(|c| *c == b'\n').enumerate() {
                 let place = format!("{path}:{}", n + 1);
-                if !line.is_empty() && !add(&mut records, line, "time", &place, 0) {
+                if !line.is_empty() && !add(&mut records, line, "time", &place, source) {
                     return EXIT_AUDIT;
                 }
             }
@@ -397,7 +406,7 @@ pub fn main(args: &[String]) -> i32 {
         if since.is_some_and(|s| r.ms < s) || until.is_some_and(|u| r.ms >= u) {
             continue;
         }
-        let source = if r.source == 1 { "nono" } else { "gateway" };
+        let source = ["gateway", "nono", "watch"][usize::from(r.source)];
         let time = format_time(r.ms);
         out.extend_from_slice(
             format!(r#"{{"source":"{source}","time":"{time}","record":"#).as_bytes(),

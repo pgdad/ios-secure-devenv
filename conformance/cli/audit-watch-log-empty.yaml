@@ -1,0 +1,6 @@
+id: audit-watch-log-empty
+feature: audit-export
+args: [audit, export, --watch-log, logs/watch.jsonl]
+files:
+  logs/watch.jsonl: {$raw: ''}
+expect: {exit: 0, stdout: ''}

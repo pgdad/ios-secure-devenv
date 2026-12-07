@@ -2,7 +2,8 @@
 
 `devfence watch` looks once at the process list of the guest and reports agent processes
 that were not started under the sandbox. A root daemon in the guest runs it every few
-seconds and ends what it reports (`guest/common/devfence-watch`). It is the second check
+seconds and ends what it reports (`guest/common/devfence-watch`); what it ends is logged
+and reaches the SIEM through `audit export --watch-log` (`audit.md`). It is the second check
 behind `devfence guard` (`run.md`): the guard makes Claude Code refuse to work outside the
 sandbox, the watch catches a Claude Code whose hooks did not run. Both implementations
 must behave identically for everything in this file.

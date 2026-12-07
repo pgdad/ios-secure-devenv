@@ -17,7 +17,8 @@ import (
 const exitAudit = 10
 
 const auditUsage = `usage:
-  devfence audit export [--gateway-log <file>]... [--nono-dir <dir>]... [--since <time>] [--until <time>]
+  devfence audit export [--gateway-log <file>]... [--nono-dir <dir>]... [--watch-log <file>]...
+                        [--since <time>] [--until <time>]
 `
 
 var errJSON = errors.New("not a JSON object, or nested too deep")
@@ -262,7 +263,7 @@ func formatTime(ms int64) string {
 
 type auditRecord struct {
 	ms     int64
-	source int // 0 gateway, 1 nono
+	source int // 0 gateway, 1 nono, 2 watch
 	record []byte
 }
 
@@ -275,14 +276,14 @@ func auditMain(args []string, stdout, stderr io.Writer) int {
 		return usage("audit needs export")
 	}
 	type input struct {
-		nono bool
-		path string
+		source int
+		path   string
 	}
 	var inputs []input
 	since, until := int64(-1), int64(-1)
 	for i := 1; i < len(args); i++ {
 		a := args[i]
-		if a != "--gateway-log" && a != "--nono-dir" && a != "--since" && a != "--until" {
+		if a != "--gateway-log" && a != "--nono-dir" && a != "--watch-log" && a != "--since" && a != "--until" {
 			return usage("unexpected " + a)
 		}
 		if i+1 >= len(args) {
@@ -290,11 +291,11 @@ func auditMain(args []string, stdout, stderr io.Writer) int {
 		}
 		i++
 		switch a {
-		case "--gateway-log", "--nono-dir":
+		case "--gateway-log", "--nono-dir", "--watch-log":
 			if args[i] == "" {
 				return usage(a + " needs a value")
 			}
-			inputs = append(inputs, input{a == "--nono-dir", args[i]})
+			inputs = append(inputs, input{map[string]int{"--gateway-log": 0, "--nono-dir": 1, "--watch-log": 2}[a], args[i]})
 		default:
 			bound := &since
 			if a == "--until" {
@@ -311,7 +312,7 @@ func auditMain(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if len(inputs) == 0 {
-		return usage("at least one --gateway-log or --nono-dir is needed")
+		return usage("at least one --gateway-log, --nono-dir or --watch-log is needed")
 	}
 	var records []auditRecord
 	add := func(data []byte, member, where string, source int) bool {
@@ -332,14 +333,14 @@ func auditMain(args []string, stdout, stderr io.Writer) int {
 		return false
 	}
 	for _, in := range inputs {
-		if !in.nono {
+		if in.source != 1 {
 			data, err := os.ReadFile(in.path)
 			if err != nil {
 				fmt.Fprintf(stderr, "devfence: cannot read %s\n", in.path)
 				return exitIO
 			}
 			for n, line := range bytes.Split(data, []byte("\n")) {
-				if len(line) > 0 && !add(line, "time", fmt.Sprintf("%s:%d", in.path, n+1), 0) {
+				if len(line) > 0 && !add(line, "time", fmt.Sprintf("%s:%d", in.path, n+1), in.source) {
 					return exitAudit
 				}
 			}
@@ -380,10 +381,7 @@ func auditMain(args []string, stdout, stderr io.Writer) int {
 		if (since != -1 && r.ms < since) || (until != -1 && r.ms >= until) {
 			continue
 		}
-		source := "gateway"
-		if r.source == 1 {
-			source = "nono"
-		}
+		source := [...]string{"gateway", "nono", "watch"}[r.source]
 		fmt.Fprintf(&out, `{"source":"%s","time":"%s","record":%s}`+"\n", source, formatTime(r.ms), r.record)
 	}
 	stdout.Write(out.Bytes())

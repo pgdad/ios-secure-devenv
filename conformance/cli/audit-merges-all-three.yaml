@@ -1,0 +1,27 @@
+id: audit-merges-all-three
+feature: audit-export
+note: 'At the same millisecond: gateway, then nono, then watch, whatever the order of the flags.'
+args: [audit, export, --watch-log, logs/watch.jsonl, --nono-dir, nono, --gateway-log, logs/gw.jsonl]
+files:
+  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:02Z","event":"error","code":12}
+
+      {"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}
+
+      '}
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}
+
+      {"time":"2026-12-06T12:00:00Z","event":"listening"}
+
+      '}
+  nono/a.json: {$raw: '{"started":"2026-12-06T12:00:00Z"}'}
+expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"listening"}}
+
+    {"source":"nono","time":"2026-12-06T12:00:00.000Z","record":{"started":"2026-12-06T12:00:00Z"}}
+
+    {"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}}
+
+    {"source":"gateway","time":"2026-12-06T12:00:01.000Z","record":{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}}
+
+    {"source":"watch","time":"2026-12-06T12:00:02.000Z","record":{"time":"2026-12-06T12:00:02Z","event":"error","code":12}}
+
+    '}

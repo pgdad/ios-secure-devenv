@@ -22,7 +22,8 @@ and `devfence run -- <command>` is the guest launcher that starts a command unde
 `devfence watch` reports agent processes that were not started under the sandbox; a root
 daemon in the guest runs it every 5 seconds and ends them. `devfence doctor` is the guest self-test: installed files match the policy, the gateway
 allows and refuses the right hosts, and direct connections and DNS are blocked. Both have been run inside the guest with the real nono.
-`devfence audit export` merges the gateway log and nono's session records into JSON lines
+`devfence audit export` merges the gateway log, nono's session records and the watch
+daemon's log into JSON lines
 for a SIEM; `just audit` collects both in the development setup.
 `just up` runs the whole host side through `devfence`: `vm up`, the rendered pf anchor and
 `gw`. `DEVFENCE_IMPL=rust just up` uses the Rust binary instead of the Go one.

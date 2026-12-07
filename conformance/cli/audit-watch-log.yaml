@@ -1,0 +1,14 @@
+id: audit-watch-log
+feature: audit-export
+args: [audit, export, --watch-log, logs/watch.jsonl]
+files:
+  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}
+
+      {"time":"2026-12-06T12:00:02Z","event":"error","code":12}
+
+      '}
+expect: {exit: 0, stdout: '{"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}}
+
+    {"source":"watch","time":"2026-12-06T12:00:02.000Z","record":{"time":"2026-12-06T12:00:02Z","event":"error","code":12}}
+
+    '}

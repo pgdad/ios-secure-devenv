@@ -1,0 +1,5 @@
+id: audit-usage-watch-log-no-value
+feature: audit-export
+args: [audit, export, --watch-log]
+files: {}
+expect: {exit: 2}

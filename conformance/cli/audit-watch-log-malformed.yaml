@@ -1,0 +1,13 @@
+id: audit-watch-log-malformed
+feature: audit-export
+args: [audit, export, --gateway-log, logs/gw.jsonl, --watch-log, logs/watch.jsonl]
+files:
+  logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}
+
+      '}
+  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}
+
+      not json
+
+      '}
+expect: {exit: 10}
