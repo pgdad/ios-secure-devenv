@@ -10,6 +10,7 @@ that already holds macOS and Xcode. It installs the Bedrock-only product; nothin
 # 1. Gather the files. The policy's signatures are verified first, and a policy that is
 #    not Bedrock only is refused.
 just image-stage <policy name> <policy folder> <trusted keys> [<CA bundle>]
+#    with the production policies: just image-stage <policy name> policies policies/trusted-keys
 
 # 2. Build. The PKR_VAR_ variables keep the passwords out of the command line.
 packer init images

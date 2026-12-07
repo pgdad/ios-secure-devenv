@@ -46,6 +46,7 @@ the policy, the keys or the scripts.
 ```sh
 just build-helpers
 just host-pkg <policy name> <policy folder> <trusted keys> [<upstream CA>]
+# with the production policies: just host-pkg <policy name> policies policies/trusted-keys
 ```
 
 A policy that is not signed, not Bedrock only, or that names no VM image (`vm.image` in

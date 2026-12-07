@@ -21,6 +21,15 @@ host-install-test *args: build-go build-helpers
     zsh tools/host-install-test.sh {{args}}
 
 # Spec and conformance cases agree with the schema (needs uv).
+# Signed production policies (policies/README.md): check the folder, and test the tools themselves.
+check-policies *args: build-go
+    zsh tools/check-policies.sh {{args}}
+    zsh tools/test-policy-tools.sh
+
+# Sign a new version of a policy: just policy-release <private-key.pem> <key id> policies/<name>.yaml
+policy-release key id policy: build-go
+    zsh tools/release-policy.sh {{key}} {{id}} {{policy}}
+
 check-spec:
     uv run -q --with jsonschema --with pyyaml conformance/runner/check_spec.py
 

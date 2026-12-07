@@ -1,0 +1,4 @@
+# Public keys that may sign the policies in this folder, one per line:
+#   <key id> <base64 of the 32 byte Ed25519 public key>
+# A line is printed by tools/new-signing-key.sh. Private keys never come into this
+# repository. See README.md in this folder.

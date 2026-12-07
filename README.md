@@ -14,7 +14,9 @@ one Mac. The `devfence` tool that will replace them is written twice, in Go (`go
 forwarding, TLS and mTLS to the identity proxy with PEM files, and Kerberos or keychain
 credentials through a helper program in `gateway/helpers`). A tunnel with no traffic
 for 15 minutes is closed (`--idle-timeout`). Policies are signed with
-Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file.
+Ed25519 (`tools/sign-policy.sh`) and verified against a trusted keys file; `policies/` is
+where the production policies and their keys live, with the workflow to change, sign and
+release one (`policies/README.md`).
 A policy carries a `serial`, and a Mac refuses one older than the newest it has accepted
 (`devfence policy accept`, rollback protection). `devfence vm reset` recreates the VM from the image the signed policy names (`vm.image`, a
 registry image pinned by digest), or from `--image` for a local image. `devfence vm up|status|down` starts the Tart VM with the policy's isolation and shares,
@@ -211,6 +213,7 @@ devfence-test <scheme>       # Simulator tests, under the wider profile
 
 ```sh
 just check-final      # final files are Bedrock only
+just check-policies   # policies/ is signed, valid and Bedrock only; also tests the signing tools
 just check-spec       # spec, examples and conformance cases agree (needs uv)
 just conformance      # build both binaries; run the policy, render and gateway cases against each
 just parity           # random policies must give identical results from both binaries

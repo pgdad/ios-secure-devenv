@@ -12,7 +12,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Shell syntax
         run: |
-          for f in *.sh gateway/*.sh guest/*.sh tools/*.sh images/*.sh host/*.sh host/bin/devfence-up host/libexec/pf-sync host/libexec/bridge-net host/libexec/vm-bridge host/scripts/postinstall guest/common/devfence-gw-hosts guest/common/devfence-watch guest/dev/claude-safe guest/dev/devfence-test guest/final/claude-safe guest/final/devfence-test guest/final/devfence-doctor guest/final/install.sh; do
+          for f in *.sh gateway/*.sh guest/*.sh tools/*.sh images/*.sh host/*.sh host/bin/devfence-up host/libexec/pf-sync host/libexec/bridge-net host/libexec/vm-bridge host/scripts/postinstall tools/policy-lib.zsh guest/common/devfence-gw-hosts guest/common/devfence-watch guest/dev/claude-safe guest/dev/devfence-test guest/final/claude-safe guest/final/devfence-test guest/final/devfence-doctor guest/final/install.sh; do
             zsh -n "$f"
           done
       - name: Spec, examples and conformance cases agree
@@ -25,6 +25,8 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # the policy check compares serials with the base commit
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -35,6 +37,17 @@ jobs:
           go build -o go/bin/devfence ./go/cmd/devfence
       - name: Final product is Bedrock only
         run: zsh guest/check-final.sh
+      - name: Policies are signed, valid, and newer than at the base commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          zsh tools/test-policy-tools.sh
+          # no base on the first push of a branch, or when the base is not in this clone
+          if [[ -n "$BASE" && "$BASE" != 0000000000000000000000000000000000000000 ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            zsh tools/check-policies.sh --base "$BASE"
+          else
+            zsh tools/check-policies.sh
+          fi
       - name: Rust lint and build
         working-directory: rust
         run: |
