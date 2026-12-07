@@ -2,7 +2,8 @@
 #
 #   zsh images/stage.sh <policy name> <policy folder> <trusted keys> [<CA bundle>]
 #   packer init images
-#   packer build -var policy=<policy name> -var base_image=<image> images
+#   PKR_VAR_dev_password=... PKR_VAR_admin_new_password=... \
+#     packer build -var policy=<policy name> -var base_image=<image> images
 #
 # The base image must already hold macOS and Xcode (a pinned image from the company's
 # registry). Nothing from guest/dev is ever staged, so a subscription cannot get in.
@@ -52,7 +53,13 @@ variable "admin_password" {
   type        = string
   default     = "admin"
   sensitive   = true
-  description = "Password of the admin user in the base image. Change it after the build."
+  description = "Password of the admin user in the base image. The build replaces it."
+}
+
+variable "admin_new_password" {
+  type        = string
+  sensitive   = true
+  description = "Password the admin user gets in the last build step, at least 12 characters. Keep it with the image's owner."
 }
 
 variable "dev_password" {
@@ -106,7 +113,12 @@ build {
     inline = ["zsh /Users/${var.admin_user}/devfence-stage/install.sh ${var.policy} --image-build"]
   }
 
+  # last: new admin password, no automatic sign-in, staging folder removed
   provisioner "shell" {
-    inline = ["rm -r /Users/${var.admin_user}/devfence-stage"]
+    environment_vars = [
+      "ADMIN_OLD_PASSWORD=${var.admin_password}",
+      "ADMIN_NEW_PASSWORD=${var.admin_new_password}",
+    ]
+    inline = ["zsh /Users/${var.admin_user}/devfence-stage/finish.sh"]
   }
 }

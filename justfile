@@ -59,7 +59,7 @@ image-stage policy policies keys ca="":
 image-validate:
     mkdir -p images/build/stage
     packer init images
-    packer validate -var policy=example -var base_image=example -var dev_password=example images
+    packer validate -var policy=example -var base_image=example -var dev_password=example -var admin_new_password=example images
 
 # Host package for MDM (see host/README.md). The signatures are verified before packing.
 host-pkg policy policies keys ca="":

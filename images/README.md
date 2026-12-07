@@ -11,9 +11,9 @@ that already holds macOS and Xcode. It installs the Bedrock-only product; nothin
 #    not Bedrock only is refused.
 just image-stage <policy name> <policy folder> <trusted keys> [<CA bundle>]
 
-# 2. Build. PKR_VAR_dev_password keeps the password out of the command line.
+# 2. Build. The PKR_VAR_ variables keep the passwords out of the command line.
 packer init images
-PKR_VAR_dev_password=... packer build \
+PKR_VAR_dev_password=... PKR_VAR_admin_new_password=... packer build \
   -var policy=<policy name> \
   -var base_image=<registry>/macos-xcode:<pinned tag> \
   images
@@ -35,7 +35,9 @@ uses that.
 
 1. `base.sh`: the non-admin user `dev`, Xcode licence and first launch, nono and herdr
    from Homebrew, and Claude Code as a root-owned copy of the staged binary, after its
-   code signature is checked against Anthropic's team id.
+   code signature is checked against Anthropic's team id. Homebrew installs whatever is
+   newest, so the installed nono and herdr are then compared with `images/pins`
+   (version and SHA-256 of the program); the build fails on any difference.
 2. `guest/final/install.sh <policy> --image-build`: `devfence`, the trusted keys, the
    signed policy, and what is rendered from it (nono profiles, managed settings, gateway
    names), the CA bundle, the launchers (which check the policy's signature and
@@ -43,7 +45,23 @@ uses that.
    that ends agent processes started outside the sandbox. It ends with
    `devfence doctor`; the build fails if a check of the installed files fails. The four
    network checks are not judged, because a build guest has the build network and no gateway.
-3. The staging folder is removed from the guest.
+3. `finish.sh`: the admin user gets the password given as `admin_new_password` (at least
+   12 characters) and the base image's password is checked to no longer work, automatic
+   sign-in is turned off, and the staging folder is removed from the guest.
+
+## Pinned tools
+
+`images/pins` has one line per reviewed build: tool, version, SHA-256 of the installed
+program, and the macOS release the build is for. Homebrew has a separate build per macOS
+release, so a tool needs a line for each macOS a base image may have. To add a version or a
+macOS release, review it, install it on a Mac or VM, and add the values:
+
+```sh
+/opt/homebrew/bin/nono --version; shasum -a 256 /opt/homebrew/bin/nono
+```
+
+Claude Code is not in the file: its binary is staged from the host and its code signature
+is checked.
 
 ## What the base image must have
 
@@ -57,7 +75,8 @@ uses that.
 
 ## After the build
 
-- Change the admin password, or remove the admin user's SSH access.
+- The admin password is the one given to the build; keep it with the image's owner. The
+  admin user can still use `sudo` without a password if the base image allows that.
 - The developer changes the `dev` password at first sign-in.
 - Start the gateway and run `devfence doctor` in the guest; all checks must pass.
 

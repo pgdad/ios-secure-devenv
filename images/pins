@@ -1,0 +1,12 @@
+# Tools the image build installs with Homebrew, pinned. One line per reviewed build:
+#   <tool> <version> <SHA-256 of the installed program> <macOS the build is for>
+# Homebrew has one build of a version per macOS release, so a tool has one line for each
+# macOS a base image may have. After `brew install`, images/check-pins.sh compares
+# /opt/homebrew/bin/<tool> with this file; the build fails unless a line fits.
+# To add a version or a macOS release, review it, then take the values from a Mac or VM
+# that has it:
+#   /opt/homebrew/bin/<tool> --version; shasum -a 256 /opt/homebrew/bin/<tool>
+nono 0.83.0 9f03c66c0f666de1332a26924df2fc24d8003e55590476b9f486f6663918e743 macos-27
+nono 0.83.0 c300b99f1446a037c5d860b043f24b99e1cf31397e795c5c1695a6792c5fc426 macos-26
+herdr 0.9.5 b077adc578c6792dee34731cb5159a9cb64aa1afa32f8ffc4de7c79929a3b6b0 macos-27
+herdr 0.9.5 b9cc86c343f5daae7e8278232e5001ef7f0cfa027ba24bed719273b0abd775b0 macos-26

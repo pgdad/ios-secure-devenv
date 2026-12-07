@@ -39,6 +39,8 @@ echo "== 3/4 nono and herdr"
 # Homebrew must be in the base image; in the company it points at the internal mirror.
 [[ -x /opt/homebrew/bin/brew ]] || { echo "no Homebrew in the base image" >&2; exit 1; }
 NONINTERACTIVE=1 /opt/homebrew/bin/brew install nono herdr
+# Homebrew installs whatever is newest; only the reviewed, pinned programs may be in the image
+zsh "$HERE/check-pins.sh" "$HERE/pins" /opt/homebrew/bin nono herdr
 echo /opt/homebrew/bin | sudo tee /etc/paths.d/homebrew >/dev/null
 sudo xcode-select -s "$XCODE/Contents/Developer"   # a Homebrew install can switch it
 
