@@ -82,6 +82,4 @@ on a development Mac with the example policy signed by the test key, and removed
 - when the VM stopped the daemon emptied the anchor; `uninstall.sh` left nothing behind
 
 Not yet done: an install by MDM of a signed package, a policy signed by a real key, and
-the identity proxy. For up to about 25 seconds after a VM start the guest still names the
-image build's address as `gateway.devfence`, so the gateway cannot be reached from the
-guest in that time.
+the identity proxy.

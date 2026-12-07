@@ -7,8 +7,16 @@
 #    lookup hangs for 20+ s. Traffic still goes through the proxy by hostname, never to this
 #    address. The names are in /Library/DevFence/gateway-names, one per line, written at
 #    install time from `devfence policy render --target gw`.
-gw=$(/sbin/route -n get default 2>/dev/null | /usr/bin/awk '/gateway:/{print $2}')
-[[ "$gw" == <->.<->.<->.<-> ]] || exit 0
+# launchd starts this at boot, before the network is up, and then every 15 seconds. It
+# waits here for the default route, so the address is written as soon as there is one; a
+# guest image still holds the address of the network it was built on.
+gw=
+for i in {1..12}; do
+  gw=$(/sbin/route -n get default 2>/dev/null | /usr/bin/awk '/gateway:/{print $2}')
+  [[ "$gw" == <->.<->.<->.<-> ]] && break
+  gw=; /bin/sleep 1
+done
+[[ -n "$gw" ]] || exit 0
 names=(gateway.devfence)
 if [[ -r /Library/DevFence/gateway-names ]]; then
   while read -r name; do

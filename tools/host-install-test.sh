@@ -141,8 +141,8 @@ guest() {
   SSH_ASKPASS="$work/askpass" SSH_ASKPASS_REQUIRE=force ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password \
     -o ConnectTimeout=10 -o UserKnownHostsFile="$work/known_hosts" -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR "$GUEST_USER@$ip" "$@"
 }
-# The guest's name daemon writes the gateway's address into /etc/hosts every 15 seconds;
-# just after the start the file can still hold the address of the image build.
+# The guest's name daemon writes the gateway's address into /etc/hosts as soon as the
+# guest has a route; until then the file holds the address of an earlier network.
 named=0
 for i in {1..20}; do
   [[ "$(guest "/usr/bin/awk '/ gateway\\.devfence( |\$)/ {print \$1; exit}' /etc/hosts" 2>/dev/null)" == "$host_ip" ]] && { named=1; break; }
