@@ -212,6 +212,7 @@ just check-spec       # spec, examples and conformance cases agree (needs uv)
 just conformance      # build both binaries; run the policy, render and gateway cases against each
 just parity           # random policies must give identical results from both binaries
 just pf-status        # pf rules and counters (sudo)
+just pf-block-test    # prove the pf block rules with a scratch VM that Softnet does not filter (sudo)
 ```
 
 ## Secrets

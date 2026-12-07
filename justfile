@@ -12,6 +12,10 @@ up:
 pf-status:
     sudo zsh gateway/pf-anchor.sh status
 
+# Test the pf block rules with a scratch VM whose Softnet allows everything (sudo; see tools/pf-block-test.sh).
+pf-block-test *args:
+    zsh tools/pf-block-test.sh {{args}}
+
 # Spec and conformance cases agree with the schema (needs uv).
 check-spec:
     uv run -q --with jsonschema --with pyyaml conformance/runner/check_spec.py
