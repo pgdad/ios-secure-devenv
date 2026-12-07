@@ -16,6 +16,10 @@ pf-status:
 pf-block-test *args:
     zsh tools/pf-block-test.sh {{args}}
 
+# Install the host package for real, use it with a scratch VM, and remove it (sudo; see tools/host-install-test.sh).
+host-install-test *args: build-go build-helpers
+    zsh tools/host-install-test.sh {{args}}
+
 # Spec and conformance cases agree with the schema (needs uv).
 check-spec:
     uv run -q --with jsonschema --with pyyaml conformance/runner/check_spec.py

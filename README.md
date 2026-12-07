@@ -170,7 +170,8 @@ the production example policies, could allow a subscription or an API key.
 policy, and `images/` holds the Packer template that builds the final guest image with it
 (`images/README.md`). `host/` builds the installer package for the host side: the tool, the
 signed policy, a root daemon that keeps the pf anchor in step with the VM network, and the
-one command `devfence-up` (`host/README.md`); it has not been installed yet.
+one command `devfence-up` (`host/README.md`); `just host-install-test` installs it, uses
+it with a scratch VM and removes it again.
 A test image build with the example policy and a test key works; a real one needs Bedrock
 access and a real signing key.
 
@@ -215,6 +216,7 @@ just conformance      # build both binaries; run the policy, render and gateway 
 just parity           # random policies must give identical results from both binaries
 just pf-status        # pf rules and counters (sudo)
 just pf-block-test    # prove the pf block rules with a scratch VM that Softnet does not filter (sudo)
+just host-install-test --image <final image> --password-file <file>   # install, use and remove the host package (sudo)
 ```
 
 ## Secrets

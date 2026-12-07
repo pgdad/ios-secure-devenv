@@ -70,8 +70,18 @@ their test modes, including against a tampered policy. It needs no root and inst
 
 ## Status
 
-The package builds and `just check-host` passes. It has not been installed: that needs
-root, and on a development Mac its daemon would take over the pf anchor `devfence` that
-`just up` loads. So the daemon's real pf loading, the postinstall script and
-`uninstall.sh` have not run. The lookup of the VM's bridge has run
-against the development VM, but not as root from the daemon.
+The package builds and `just check-host` passes. `just host-install-test` has installed it
+on a development Mac with the example policy signed by the test key, and removed it again:
+
+- the installed files are root's and the developer cannot change them; the install
+  accepted the policy into the serial record and started the daemon
+- `devfence-up` ran without sudo: the VM started, the daemon found the VM's bridge (the
+  second one on that Mac, `bridge101`) and loaded the anchor, and the gateway started
+- `devfence doctor` in the guest passed every check except `gateway-allows`, which cannot
+  pass with the example's placeholder company hosts
+- when the VM stopped the daemon emptied the anchor; `uninstall.sh` left nothing behind
+
+Not yet done: an install by MDM of a signed package, a policy signed by a real key, and
+the identity proxy. For up to about 25 seconds after a VM start the guest still names the
+image build's address as `gateway.devfence`, so the gateway cannot be reached from the
+guest in that time.
