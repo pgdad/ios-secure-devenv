@@ -55,6 +55,10 @@ parity count="400" seed="1": build-go build-rust
 build-helpers:
     cc -O2 -Wall -o gateway/helpers/negotiate gateway/helpers/negotiate.c -framework GSS
 
+# A terminal session in the running guest as dev (development setup); with arguments, one command.
+guest *args:
+    zsh tools/guest-shell.sh {{args}}
+
 # Pin the guest's SSH host key to the VM's name; once per guest (--replace after the VM was recreated).
 pin-guest-key *args:
     zsh tools/pin-guest-key.sh {{args}}

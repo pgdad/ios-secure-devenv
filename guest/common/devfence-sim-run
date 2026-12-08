@@ -1,0 +1,26 @@
+#!/bin/zsh
+# /usr/local/bin/devfence-sim-run (guest, both setups; root-owned, mode 755)
+# The work of devfence-sim; it is in bin because the sandbox cannot read libexec. It is started by that launcher inside the test profile, from
+# the project folder: builds the scheme for the Simulator, boots the simulator if needed,
+# installs the app and starts it. Usage: devfence-sim-run <scheme> <simulator name>
+set -eu
+(( $# == 2 )) || { echo "usage: devfence-sim-run <scheme> <simulator name>" >&2; exit 2; }
+scheme=$1 sim=$2
+build=(/usr/bin/xcodebuild -scheme "$scheme" -destination "platform=iOS Simulator,name=$sim"
+       CODE_SIGNING_ALLOWED=NO OTHER_SWIFT_FLAGS=-disable-sandbox)
+simctl=(/usr/bin/xcrun simctl)
+
+echo "== building $scheme for $sim"
+$build build
+# where the build put the app, and the app's identifier
+found=$($build -showBuildSettings -json 2>/dev/null | /usr/bin/jq -r '
+  first(.[].buildSettings | select(.WRAPPER_EXTENSION == "app"))
+  | "\(.TARGET_BUILD_DIR)/\(.WRAPPER_NAME)\t\(.PRODUCT_BUNDLE_IDENTIFIER)"') || found=""
+app=${found%%$'\t'*} id=${found##*$'\t'}
+[[ -n "$found" && -d "$app" && -n "$id" ]] || { echo "devfence-sim: scheme $scheme builds no app" >&2; exit 1; }
+
+echo "== starting $id on $sim"
+$simctl bootstatus "$sim" -b >/dev/null      # boots it when it is not running, and waits
+$simctl install "$sim" "$app"
+$simctl launch --terminate-running-process "$sim" "$id" >/dev/null
+echo "devfence-sim: $id is running on $sim"

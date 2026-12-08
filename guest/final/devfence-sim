@@ -1,0 +1,23 @@
+#!/bin/zsh
+# /usr/local/bin/devfence-sim (FINAL product; root-owned, mode 755)
+# Builds an app and runs it in the iOS Simulator, under the wider test profile rendered
+# from the signed policy. The agent profile cannot do this. The installed policy is
+# checked at every start, as in claude-safe. Usage: devfence-sim <scheme> [simulator name]
+set -eu
+scheme=${1:?usage: devfence-sim <scheme> [simulator name]}
+sim=${2:-iPhone 17}
+D=/Library/DevFence
+name=$(/bin/cat $D/policy-name 2>/dev/null) || name=
+[[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "devfence-sim: $D/policy-name is missing or not a policy name; run the guest install" >&2; exit 1; }
+/usr/local/bin/devfence run --profile test --policy "$D/policy/$name.yaml" --trusted-keys $D/trusted-keys \
+  --min-serials $D/min-serials -- \
+  /usr/local/bin/devfence-sim-run "$scheme" "$sim"
+# The simulator's window is opened outside the sandbox; the window only shows the
+# simulator. Xcode 27 shows simulators in Device Hub, older ones in Simulator.
+xcode=$(/usr/bin/xcode-select -p)
+for viewer in "${xcode:h}/Applications/DeviceHub.app" "$xcode/Applications/Simulator.app"; do
+  [[ -d "$viewer" ]] || continue
+  /usr/bin/open "$viewer" 2>/dev/null && exit 0
+  break
+done
+echo "devfence-sim: the app runs, but this session has no desktop to show the simulator. Sign in as dev in the VM window and run devfence-sim there." >&2

@@ -8,7 +8,8 @@
 #   devfence                      the binary
 #   trusted-keys                  public keys the policy must be signed with
 #   policy/<name>.yaml and .sig   the policy; its baseline and that .sig too, if it has one
-#   claude-safe devfence-test devfence-doctor devfence-gw-hosts com.devfence.gw-hosts.plist
+#   claude-safe devfence-test devfence-sim devfence-sim-run devfence-doctor devfence-gw-hosts
+#   com.devfence.gw-hosts.plist
 #   devfence-watch com.devfence.watch.plist
 #   ca.pem                        the CA bundle, when the policy names one
 # Nothing here is rendered unless the signature checks pass.
@@ -24,7 +25,7 @@ esac
 [[ "$name" =~ '^[a-z][a-z0-9-]{0,62}$' ]] || { echo "bad policy name" >&2; exit 2; }
 [[ "$(sysctl -n kern.hv_vmm_present)" == 1 ]] || { echo "Not a VM; refusing to run." >&2; exit 1; }
 [[ "$(id -un)" == admin ]] || { echo "Run as admin." >&2; exit 1; }
-for f in devfence trusted-keys "policy/$name.yaml" "policy/$name.yaml.sig" claude-safe devfence-test devfence-doctor devfence-gw-hosts com.devfence.gw-hosts.plist devfence-watch com.devfence.watch.plist; do
+for f in devfence trusted-keys "policy/$name.yaml" "policy/$name.yaml.sig" claude-safe devfence-test devfence-sim devfence-sim-run devfence-doctor devfence-gw-hosts com.devfence.gw-hosts.plist devfence-watch com.devfence.watch.plist; do
   [[ -s "$HERE/$f" ]] || { echo "missing $HERE/$f" >&2; exit 1; }
 done
 # sudo -v asks for a password even where sudo needs none, as in an image build
@@ -76,6 +77,8 @@ done
 echo "== 3/4 launchers and the gateway name daemon"
 sudo install -o root -g wheel -m 755 "$HERE/claude-safe" /usr/local/bin/claude-safe
 sudo install -o root -g wheel -m 755 "$HERE/devfence-test" /usr/local/bin/devfence-test
+sudo install -o root -g wheel -m 755 "$HERE/devfence-sim" /usr/local/bin/devfence-sim
+sudo install -o root -g wheel -m 755 "$HERE/devfence-sim-run" /usr/local/bin/devfence-sim-run
 sudo install -o root -g wheel -m 755 "$HERE/devfence-doctor" /usr/local/bin/devfence-doctor
 sudo install -o root -g wheel -m 755 "$HERE/devfence-gw-hosts" /usr/local/libexec/devfence-gw-hosts
 sudo install -o root -g wheel -m 644 "$HERE/com.devfence.gw-hosts.plist" /Library/LaunchDaemons/com.devfence.gw-hosts.plist

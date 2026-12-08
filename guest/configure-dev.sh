@@ -28,6 +28,8 @@ rm -f "$HERE/rendered"
 sudo rm -f /Library/DevFence/profiles/company-claude.json /Library/DevFence/profiles/company-dev.json   # hand-written, before devfence
 sudo install -o root -g wheel -m 755 "$HERE/claude-safe" /usr/local/bin/claude-safe
 sudo install -o root -g wheel -m 755 "$HERE/devfence-test" /usr/local/bin/devfence-test
+sudo install -o root -g wheel -m 755 "$HERE/devfence-sim" /usr/local/bin/devfence-sim
+sudo install -o root -g wheel -m 755 "$HERE/devfence-sim-run" /usr/local/bin/devfence-sim-run
 
 echo "== gateway name (Softnet picks a new subnet at every start)"
 sudo install -d -o root -g wheel -m 755 /usr/local/libexec

@@ -50,7 +50,7 @@ flowchart LR
     subgraph VM["Tart macOS VM (guest)"]
       direction TB
       HERDR["herdr panes, user dev"]
-      LAUNCH["claude-safe / devfence-test<br/>devfence run"]
+      LAUNCH["claude-safe / devfence-sim / devfence-test<br/>devfence run"]
       subgraph NONO["nono sandbox"]
         CLAUDE["Claude Code<br/>managed settings + guard hook"]
         XCODE["xcodebuild, Simulator tests"]
@@ -119,7 +119,7 @@ flowchart TB
   R_PF --> A2["pf-sync daemon"]
   R_GW --> A3["devfence gw"]
   R_AGENT --> A4["claude-safe"]
-  R_TEST --> A5["devfence-test"]
+  R_TEST --> A5["devfence-sim / devfence-test"]
   R_CLAUDE --> A6["Claude Code"]
 ```
 
@@ -159,7 +159,7 @@ flowchart TB
 | Host pf anchor | Second wall behind Softnet, generated for the VM's current subnet | `gateway/pf-anchor.sh` |
 | Gateway | Allow-list proxy on the host, the only address the VM can reach | `devfence gw` |
 | nono profiles | `nono-agent` for the agent (edit, build); `nono-test` for Simulator tests. Both are rendered in the guest from the policy: `spec/examples/dev-baseline.yaml` in development, the signed company policy in the final product | `guest/configure-dev.sh`, `guest/final/install.sh` |
-| Launchers | `claude-safe` (agent) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run --policy`, which checks the installed policy's signature and serial, the profile and the managed settings at every start | `guest/dev/`, `guest/final/` |
+| Launchers | `claude-safe` (agent), `devfence-sim` (run an app in the Simulator) and `devfence-test` (Simulator tests), root-owned in the guest. The final ones start through `devfence run --policy`, which checks the installed policy's signature and serial, the profile and the managed settings at every start | `guest/dev/`, `guest/final/` |
 | Managed settings | Provider lock, permission deny rules, managed hooks only, and a hook that runs `devfence guard` so Claude Code refuses to work outside the sandbox; rendered from the policy | `guest/configure-dev.sh`, `guest/final/install.sh` |
 
 ## Development and final variants
@@ -209,8 +209,13 @@ Then, in the guest as `dev`, from `~/work` or a VM share:
 
 ```sh
 claude-safe                  # the agent, sandboxed
+devfence-sim <scheme>        # build the app and run it in the Simulator, under the wider profile
 devfence-test <scheme>       # Simulator tests, under the wider profile
 ```
+
+[Getting started](docs/getting-started.md) walks a new developer through a first session:
+Claude creates a small app, and it runs in the Simulator. `just guest` opens a terminal in
+the guest as `dev` from the host.
 
 ## Checks
 
