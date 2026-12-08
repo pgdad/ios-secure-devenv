@@ -13,17 +13,20 @@
 # The rules already in the anchor (for a running ios-dev) stay loaded throughout, word for
 # word; a running VM with Softnet and its gateway are not touched. Another VM that runs
 # without Softnet is on the same shared network and loses its network during steps 3 to 5.
-# Usage: zsh tools/pf-block-test.sh [--no-pf] [--image <local VM>]
-#   --no-pf   steps 1, 2 and 6 only; needs no password
-#   --image   the stopped local VM to clone, default ios-dev-final. It must accept SSH for
-#             the user and password below (the image built from images/ does).
+# Usage: zsh tools/pf-block-test.sh [--no-pf] [--image <local VM>] [--password-file <file>]
+#   --no-pf          steps 1, 2 and 6 only; needs no Mac password
+#   --image          the stopped local VM to clone, default ios-dev-final. It must accept
+#                    SSH with a password for the user admin.
+#   --password-file  a file holding that image's admin password. An image built from
+#                    images/ has the one given as admin_new_password. Without the flag
+#                    the public base image's password, admin, is tried.
 # DEVFENCE_IMPL=go (default) or rust picks the binary.
 set -uo pipefail
 ROOT="${0:A:h:h}"
 VM=devfence-pf-test
 IMAGE=ios-dev-final
 GUEST_USER=admin
-GUEST_PASSWORD=admin      # the default of the public base image; scratch VM only
+PWFILE=
 POLICY="$ROOT/spec/examples/dev-baseline.yaml"
 ANCHOR=devfence
 use_pf=1
@@ -31,10 +34,15 @@ while (( $# )); do
   case "$1" in
     --no-pf) use_pf=0 ;;
     --image) IMAGE=${2:?--image needs a value}; shift ;;
-    *) echo "usage: zsh tools/pf-block-test.sh [--no-pf] [--image <local VM>]" >&2; exit 2 ;;
+    --password-file) PWFILE=${2:?--password-file needs a value}; shift ;;
+    *) echo "usage: zsh tools/pf-block-test.sh [--no-pf] [--image <local VM>] [--password-file <file>]" >&2; exit 2 ;;
   esac
   shift
 done
+if [[ -n "$PWFILE" ]]; then
+  [[ -s "$PWFILE" ]] || { echo "cannot read $PWFILE" >&2; exit 1; }
+  PWFILE=${PWFILE:A}
+fi
 case "${DEVFENCE_IMPL:-go}" in
   go)   BIN="$ROOT/go/bin/devfence" ;;
   rust) BIN="$ROOT/rust/target/release/devfence" ;;
@@ -109,7 +117,10 @@ time.sleep(900)
 ' "$host_ip" "$host_ll" "$iface" & listener=$!
 sleep 1
 
-print -r -- '#!/bin/sh' > "$work/askpass"; print -r -- "echo '$GUEST_PASSWORD'" >> "$work/askpass"; chmod 700 "$work/askpass"
+# the password is read from the file when SSH asks; it is never an argument
+print -r -- '#!/bin/sh' > "$work/askpass"
+if [[ -n "$PWFILE" ]]; then print -r -- "/bin/cat '$PWFILE'"; else print -r -- "echo admin"; fi >> "$work/askpass"
+chmod 700 "$work/askpass"
 guest() {
   SSH_ASKPASS="$work/askpass" SSH_ASKPASS_REQUIRE=force ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password \
     -o ConnectTimeout=10 -o UserKnownHostsFile="$work/known_hosts" -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR "$GUEST_USER@$ip" "$@"
