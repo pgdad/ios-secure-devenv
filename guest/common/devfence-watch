@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Guest, both setups. Run by the root LaunchDaemon com.devfence.watch every few seconds.
 # Ends agent processes of user dev that were not started under the sandbox, and writes one
-# JSON line per event to /var/log/devfence-watch.jsonl. The judging is done by
+# JSON line per event to /var/log/devfence-watch.jsonl, with the full command line of
+# what was ended (spec/watch.md, "The daemon's log"). The judging is done by
 # `devfence watch` (spec/watch.md); this script only acts on what it reports.
 # It is the second check behind `devfence guard`, which makes Claude Code refuse to work
 # outside the sandbox in the first place.
@@ -25,6 +26,8 @@ print -r -- "$report" | /usr/bin/jq -r '.unsandboxed[] | "\(.pid)\t\(.comm)"' | 
   [[ "$pid" =~ '^[0-9]+$' ]] || continue
   # the process id may have been given to another process since the list was read
   [[ "$(/bin/ps -o comm= -p "$pid" 2>/dev/null)" == "$comm" ]] || continue
+  # the whole command line, read before the process is gone; empty when it cannot be read
+  line=$(/bin/ps -ww -o args= -p "$pid" 2>/dev/null) || line=""
   /bin/kill -KILL "$pid" 2>/dev/null && result=killed || result=kill-failed
-  log "$(/usr/bin/jq -cn --arg time "$(now)" --arg event "$result" --argjson pid "$pid" --arg comm "$comm" '{time: $time, event: $event, pid: $pid, comm: $comm}')"
+  log "$(/usr/bin/jq -cn --arg time "$(now)" --arg event "$result" --argjson pid "$pid" --arg comm "$comm" --arg line "$line" '{time: $time, event: $event, pid: $pid, comm: $comm, commandLine: $line}')"
 done

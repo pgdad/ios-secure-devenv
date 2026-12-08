@@ -63,6 +63,20 @@ other byte unchanged, so numbers and strings keep their spelling.
   watch records; then
   in input order (the order of the flags, then of the lines or file names).
 
+## Command lines
+
+Records carry full command lines, and the export never shortens or removes them:
+
+- A nono session record has `command`, the program and every argument that was started
+  in the sandbox.
+- A watch record has `commandLine`, the full command line of the process that was ended
+  (`watch.md`, "The daemon's log").
+
+A prompt given as an argument, as in `claude -p "<prompt>"`, is therefore part of the
+export; text typed into an interactive session is not. Whoever can read the export or the
+SIEM index it goes to can read those arguments, so access to both is limited like access
+to the source code.
+
 ## Errors
 
 Nothing is written to stdout unless every input is good.

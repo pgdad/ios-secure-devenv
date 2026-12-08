@@ -5,7 +5,8 @@ files:
   logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}
 
       '}
-  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}
+  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+      -p \"list the files\""}
 
       not json
 

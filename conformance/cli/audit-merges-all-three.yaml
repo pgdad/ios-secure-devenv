@@ -5,7 +5,8 @@ args: [audit, export, --watch-log, logs/watch.jsonl, --nono-dir, nono, --gateway
 files:
   logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:02Z","event":"error","code":12}
 
-      {"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}
+      {"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+      -p \"list the files\""}
 
       '}
   logs/gw.jsonl: {$raw: '{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}
@@ -18,7 +19,8 @@ expect: {exit: 0, stdout: '{"source":"gateway","time":"2026-12-06T12:00:00.000Z"
 
     {"source":"nono","time":"2026-12-06T12:00:00.000Z","record":{"started":"2026-12-06T12:00:00Z"}}
 
-    {"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}}
+    {"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+    -p \"list the files\""}}
 
     {"source":"gateway","time":"2026-12-06T12:00:01.000Z","record":{"time":"2026-12-06T12:00:01Z","event":"connect","id":1}}
 

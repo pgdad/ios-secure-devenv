@@ -66,6 +66,23 @@ process id:
 
 The exit code is 0 when the list is empty, and 11 with a message on stderr when it is not.
 
+## The daemon's log
+
+`guest/common/devfence-watch` appends one JSON line to `/var/log/devfence-watch.jsonl`
+for every process it tries to end:
+
+```json
+{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude -p \"list the files\""}
+```
+
+- `event` is `killed`, or `kill-failed` when the process could not be ended.
+- `comm` is the program as `devfence watch` reported it.
+- `commandLine` is the full command line with its arguments, as `ps -ww -o args=` shows
+  it just before the process is ended; it is empty when it could not be read. It is kept
+  whole on purpose (`audit.md`, "Command lines").
+
+When `devfence watch` itself fails, the line is `{"time":…,"event":"error","code":<exit code>}`.
+
 ## Limits
 
 The check trusts names: a copy of the agent under another name is not seen, and a process

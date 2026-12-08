@@ -3,16 +3,20 @@ feature: audit-export
 args: [audit, export, --watch-log, logs/b.jsonl, --watch-log, logs/watch.jsonl, --since, '2026-12-06T12:00:00Z',
   --until, '2026-12-06T12:00:02Z']
 files:
-  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}
+  logs/watch.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+      -p \"list the files\""}
 
       {"time":"2026-12-06T12:00:02Z","event":"error","code":12}
 
       '}
-  logs/b.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":9,"comm":"/usr/local/bin/claude"}
+  logs/b.jsonl: {$raw: '{"time":"2026-12-06T12:00:00Z","event":"killed","pid":9,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+      -p \"list the files\""}
 
       '}
-expect: {exit: 0, stdout: '{"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":9,"comm":"/usr/local/bin/claude"}}
+expect: {exit: 0, stdout: '{"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":9,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+    -p \"list the files\""}}
 
-    {"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude"}}
+    {"source":"watch","time":"2026-12-06T12:00:00.000Z","record":{"time":"2026-12-06T12:00:00Z","event":"killed","pid":746,"comm":"/usr/local/bin/claude","commandLine":"/usr/local/bin/claude
+    -p \"list the files\""}}
 
     '}
